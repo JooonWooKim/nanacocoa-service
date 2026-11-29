@@ -21,6 +21,7 @@
 | OPS-RELEASE-REHEARSAL | P0 · 로컬 구현·격리 검증 완료 | [배포 후보 격리 리허설](release-rehearsal-prd.md) | [이슈 #67](https://github.com/JooonWooKim/nanacocoa-service/issues/67), `feature/67` · 후보 `a818ec7`의 기동·재시작·합성 DB 복원과 사전점검 증거 호환성 PASS. main 반영 대기 | 출시할 후보 SHA로 리허설 재실행, 운영 증거 확보 |
 | OPS-RELEASE-EVIDENCE | P0 · main 반영 완료 | [배포 사전점검 증거 자동 수집](release-evidence-prd.md) | [이슈 #69](https://github.com/JooonWooKim/nanacocoa-service/issues/69) · [PR #70](https://github.com/JooonWooKim/nanacocoa-service/pull/70) 병합. main의 Quality 아티팩트 게시·다운로드와 BASELINED 보존 확인 | 기준선 승인과 운영 인수 증거 확인 |
 | OPS-RELEASE-ROLLBACK | P0 · 로컬 구현·격리 검증 완료 | [배포 후보 롤백 리허설](release-rollback-prd.md) | [이슈 #71](https://github.com/JooonWooKim/nanacocoa-service/issues/71), `feature/71` · 실제 커밋과 합성 V19 후보에서 이전 앱 복원 및 주문 조회 PASS. main 반영 대기 | 실제 출시 후보·이전 버전 확정과 운영 승인 |
+| OPS-MYSQL-ISOLATION | P0 · 로컬 구현·격리 검증 완료 | [기본 Compose MySQL 포트 격리](mysql-port-isolation-prd.md) | [이슈 #73](https://github.com/JooonWooKim/nanacocoa-service/issues/73), `feature/73` · 기본·디버그 전환 및 합성 데이터 보존 PASS | main 반영 및 배포 대상 구성 적용 |
 | OPS-MYSQL-QUALITY | P0 · main 반영 완료 | [격리 MySQL 8.4 품질 검사](mysql-quality-gate-prd.md) | [이슈 #54](https://github.com/JooonWooKim/nanacocoa-service/issues/54), `feature/54` · [PR #55](https://github.com/JooonWooKim/nanacocoa-service/pull/55)로 준비 문서 main 반영. MySQL 8.4.10에서 이행·JPA·주문·재고·결제 67개 검증 | [PR #56](https://github.com/JooonWooKim/nanacocoa-service/pull/56) 병합. H2·MySQL GitHub PR 검사 통과 |
 | OPS-ORDER-PAYMENT-OBS | P0 · main 반영 완료 | [주문·결제 장애 추적](order-payment-observability-prd.md) | [이슈 #57](https://github.com/JooonWooKim/nanacocoa-service/issues/57), `feature/57` · 요청 번호, 오류 화면과 로그 연결, 자동 복구 식별, 비식별 해결 자료와 권장 테스트 | [PR #58](https://github.com/JooonWooKim/nanacocoa-service/pull/58) 병합 `c1def14` · H2·MySQL PR 검사 통과. 배포 대상 인수 대기. Slack 접수·회신은 아래 후속 작업에서 추적 |
 | OPS-SLACK-INCIDENT | P1 · 모의 구현 · main 반영 완료 | [Slack 장애 접수와 해결 자료 회신](slack-incident-intake-prd.md) | [이슈 #59](https://github.com/JooonWooKim/nanacocoa-service/issues/59) · `feature/59` · 서명·권한 확인, 중복 없는 접수, 기존 해결 자료를 원래 스레드로 회신 | HTTP·작업자 12개 검증. [PR #60](https://github.com/JooonWooKim/nanacocoa-service/pull/60) 병합 · H2·MySQL PR 검사 통과. 실제 Slack 연결·운영 인수 대기 |
@@ -52,6 +53,8 @@
    [증거 수집 명령](release-evidence-prd.md)은 같은 후보의 GitHub `QUALITY` 행을 대조해 이 입력을 생성한다. [병합 후 Quality 실행](https://github.com/JooonWooKim/nanacocoa-service/actions/runs/45945499074)의 아티팩트를 내려받아 BASELINED 보존을 확인했다.
    [롤백 리허설](release-rollback-prd.md)은 후보 이행 전후의 결제 키·멱등성 정보 보존을 확인하고, 이전 버전 앱으로 복원된 주문을 읽어 배포 승인 검토에 필요한 기술 증거를 남긴다.
 7. 판매자와 협의할 수 있게 되면 아래 후순위 운영 작업을 재개한다. 확정한 조건을 문서·서버 설정과 대조하고 실제 데이터 등록, 전체 인스턴스 배포·최종 운영 검증을 거쳐 출시한다. 승인·설정 전에는 신규 가입·RETURN 신규 신청/처리·실거래를 활성화하지 않는다.
+
+[기본 Compose MySQL 포트 격리](mysql-port-isolation-prd.md)는 배포 적용 시 기본 구성의 MySQL 호스트 게시를 제거한다. 배포 대상의 구성 적용과 접근 확인은 운영 인수에서 추적한다.
 
 2026-11-26 주문·결제 장애 추적 검증에서 H2 Java 268개, 격리 MySQL 8.4.10 집중 68개, 실제 모의 PG HTTP 종단 6개가 통과했다. Chrome checkout의 승인 거절 요청 번호를 정형 로그와 확인했으며 같은 번호로 비식별 해결 자료를 생성했다. 전체 하네스는 기존 구조·보안 예외가 유지된 `BASELINED`다. 로컬 검증 근거와 남은 운영 인수 범위는 실행 기록에서 추적한다. [구현·검증 실행 기록](../exec-plans/completed/order-payment-observability-implementation.md)
 

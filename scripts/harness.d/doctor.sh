@@ -79,7 +79,11 @@ if command -v docker >/dev/null 2>&1; then
 fi
 
 if command -v nc >/dev/null 2>&1; then
-	for port in "${HARNESS_APP_PORT:-8080}" "${HARNESS_MYSQL_PORT:-3306}"; do
+	set -- "${HARNESS_APP_PORT:-8080}"
+	if [ -n "${HARNESS_MYSQL_PORT:-}" ]; then
+		set -- "$@" "$HARNESS_MYSQL_PORT"
+	fi
+	for port do
 		if nc -z 127.0.0.1 "$port" >/dev/null 2>&1; then
 			status_line SKIPPED "로컬 port $port" "loopback에서 사용 중이며 소유자·준비 상태를 추론하지 않음"
 			warnings=$((warnings + 1))

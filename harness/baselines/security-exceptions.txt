@@ -1,2 +1,1 @@
 NC-DATA-001|src/main/resources/application.yml|Flyway baseline-on-migrate가 활성화되어 있음
-NC-OPS-003|compose.yaml|MySQL이 기본적으로 host loopback에 공개됨

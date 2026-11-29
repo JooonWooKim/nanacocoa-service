@@ -82,11 +82,8 @@ services:
       - --collation-server=utf8mb4_unicode_ci
     volumes:
       - mysql-data:/var/lib/mysql
-    ports:
-      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
     networks:
       - backend
-      - database-client
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u\"$${MYSQL_USER}\" --password=\"$${MYSQL_PASSWORD}\" --silent"]
       interval: 10s
@@ -133,4 +130,3 @@ networks:
   app-egress:
   backend:
     internal: true
-  database-client:

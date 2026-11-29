@@ -37,8 +37,9 @@ POST 로그아웃에서 세션을 폐기합니다. [세션 보안 PRD](../produc
 보고합니다.
 
 - NC-DATA-001: Flyway가 비어 있지 않은 스키마를 버전 1로 기준화할 수 있습니다.
-- NC-OPS-003: 기본 설정과 debug profile 중 어디에 둘지 결정하기 전까지
-  MySQL을 의도적으로 host loopback에 공개합니다.
+
+기본 Compose MySQL 호스트 포트는 제거했고, 로컬 디버그 오버레이는 루프백만 사용합니다.
+하네스 smoke에서 두 구성을 검사합니다. [MySQL 포트 격리](../product-specs/mysql-port-isolation-prd.md)
 
 애플리케이션, Compose, `.env.example`의 기본 설정은 실제 Toss 연동과 자동
 복구를 비활성화합니다. 활성화 조건과 검증은
