@@ -5,6 +5,7 @@
 | 상태 | 기술 개발·검증 우선 · 판매자 운영 기준 협의는 후순위 대기(실제 출시 전 필수) |
 | 기준일 | 2026-11-27 확인한 main `98486f6847118c07e90720abee40dd097355a552` · [PR #64](https://github.com/JooonWooKim/nanacocoa-service/pull/64) 병합 |
 | 대상 | 구매 회원, 배송·환불 운영자, 출시 승인 담당자 |
+| FAQ UI 기준 | 2026-11-29 최초 검증 `fa35242` · [이슈 #75](https://github.com/JooonWooKim/nanacocoa-service/issues/75)·`feature/75`에서 후속 UI 관리, main 반영 대기 |
 
 ## 목표
 
@@ -39,7 +40,7 @@
 | ACCOUNT-ADDRESS | P1 · main 반영 완료 | [회원 배송지·checkout 선택](shipping-address-prd.md) | [이슈 #36](https://github.com/JooonWooKim/nanacocoa-service/issues/36), main `8ae5def` 기준 `feature/36` 구현. 주소록·기본 포인터·버전/재전송 방어·checkout 기본 자동 입력·주문 스냅샷 유지 | PR #37 병합 완료 · 배포 대상 인수·운영 승인 별도 |
 | ACCOUNT-RECOVERY | P1 · 로컬 구현·기술 검증 완료 / main 미반영 | [이메일 비밀번호 복구](account-recovery-prd.md) | [이슈 #38](https://github.com/JooonWooKim/nanacocoa-service/issues/38), main `f2ccaf4` 기준 `feature/38`에서 익명 요청·DB 제한·SMTP/모의 발송·일회용 토큰·모든 세션 만료·화면 구현. RECOVERY-01~10 PASS, 최종 check는 기존 구조/보안 예외만 BASELINED | 커밋·원격 반영·main 병합, 실제 발송 공급자 선정·배포 대상 인수·운영 활성화 별도 |
 | DISCOVERY-SEARCH | P1 · 로컬 구현·검증 완료 | [상품 검색·카테고리 관리](product-discovery-prd.md) | [이슈 #40](https://github.com/JooonWooKim/nanacocoa-service/issues/40), `feature/40` · 공개 검색·페이지와 운영자 카테고리 관리, DISCOVERY-01~06 PASS | main 반영·배포 검증 별도 |
-| DISCOVERY-SUPPORT | P1 · 로컬 구현·검증 완료 | [고객센터 FAQ·1:1 문의](customer-support-prd.md) | [이슈 #42](https://github.com/JooonWooKim/nanacocoa-service/issues/42), `feature/42` · 공개 FAQ, 회원 문의·본인 주문 연결 및 운영자 답변, SUPPORT-01~06 PASS | main 반영·배포 검증 별도 |
+| DISCOVERY-SUPPORT | P1 · 기본 기능 main 반영 / FAQ UI 로컬 검증 완료 | [고객센터 FAQ·1:1 문의](customer-support-prd.md) | [이슈 #42](https://github.com/JooonWooKim/nanacocoa-service/issues/42), `feature/42` · 공개 FAQ, 회원 문의·본인 주문 연결 및 운영자 답변, SUPPORT-01~06 PASS. 2026-11-29 FAQ 목차·고정 로고 헤더·이전 페이지 복귀 UI는 현재 `feature/73`에서 로컬 구현·검증 완료 | [PR #43](https://github.com/JooonWooKim/nanacocoa-service/pull/43) 기본 기능 병합 완료 · 후속 FAQ UI main 반영·배포 검증, 운영 문구 최종 검토·정책 승인 별도 |
 | DISCOVERY-NOTIFY | P1 · 로컬 구현·기술 검증 | [사이트 내 주문 상태 알림](order-notification-prd.md) | [이슈 #44](https://github.com/JooonWooKim/nanacocoa-service/issues/44), `feature/44` · 거래 확정 알림, 회원 알림함, 운영자 재시도 · main 반영 대기 | 배포 대상 인수·활성화 기준 시각 확정과 운영 활성화 |
 | DISCOVERY-SUPPORT-NOTIFY | P1 · 로컬 구현·기술 검증 | [1:1 문의 답변 알림](support-reply-notification-prd.md) | [이슈 #46](https://github.com/JooonWooKim/nanacocoa-service/issues/46), `feature/46` · 확정 답변 알림·문의 상세 연결·운영자 재처리 · main 반영 대기 | 배포 대상 인수·시작 시각 확정 및 활성화 |
 | DISCOVERY-RESTOCK-NOTIFY | P1 · 로컬 구현·기술 검증 | [품절 상품 재입고 알림](restock-notification-prd.md) | [이슈 #48](https://github.com/JooonWooKim/nanacocoa-service/issues/48), `feature/48` · 회원 신청·확정 재입고·사이트 알림 · main 반영 대기 | 배포 대상 인수·시작 시각 확정 및 활성화 |
@@ -220,6 +221,13 @@ MySQL 8.4.10 집중 18개도 통과했고 전체 187개 중 기존 health 실패
 | CART | 회원이 상품을 담고 수량 변경·삭제·선택 후 복수 상품을 주문한다. | 새로고침·재로그인 후에도 본인 장바구니가 유지된다. checkout에서 서버가 가격과 재고를 재검증하고 변경된 품목을 안내한다. 성공한 주문의 선택 품목만 장바구니에서 정리한다. |
 | ACCOUNT | 이메일 기반 계정 복구와 주소록 등록·수정·삭제, 기본 배송지 설정을 제공한다. checkout에서 저장된 배송지를 선택하거나 새 주소를 입력한다. | 복구 응답에 계정 존재 여부가 드러나지 않고, 만료되거나 사용한 복구 토큰으로 재설정할 수 없다. 배송지는 소유자만 변경하며 주소록 변경이 기존 주문 배송 정보에 영향을 주지 않는다. |
 | DISCOVERY | 상품명 검색·카테고리·페이지 나누기, 실제 FAQ와 문의 처리, 주문·출고·환불 알림을 제공한다. | 검색 결과 없음과 오류를 구분해 표시한다. 사용자는 문의 접수와 답변을 확인한다. 상태 이벤트 재처리 시 같은 알림이 중복 발송되지 않으며, 발송 실패를 운영자가 확인할 수 있다. |
+
+2026-11-29 [고객센터 FAQ 화면 개편](customer-support-prd.md)은 사용자 승인 시안에 따라
+목차에서 안내 본문으로 이동하고 고정 로고 헤더와 뒤로가기를 제공하도록 로컬 구현했다.
+전체 JS 100개·Java 268개와 Chrome 여섯 너비·키보드·직접 링크·오류 복구는 PASS이며
+check는 기존 구조·보안 예외만 BASELINED다. 완료한 UI를 다음 미구현 기능으로
+다시 선택하지 않는다. 이번 UI의 main 반영·배포 대상 확인과 기존 운영 문구 최종 검토·
+정책 승인은 별도로 남는다. [구현·검증 기록](../exec-plans/completed/support-faq-layout.md).
 
 ## 출시 승인 기준
 

@@ -2800,3 +2800,155 @@ textarea.product-register-input {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* FAQ는 질문 목차와 안내 본문을 제공하며 다른 고객센터 화면의 카드는 유지한다. */
+.support-faq-page {
+  --support-header-height: 72px;
+  background: var(--paper);
+  color: #171717;
+}
+
+.support-faq-page .support-header {
+  height: var(--support-header-height);
+  border-bottom: 1px solid #e8e3de;
+}
+
+.support-back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.support-back svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.support-inquiry-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.support-faq-content {
+  max-width: 908px;
+  margin: 0 auto;
+  padding: calc(var(--support-header-height) + 64px) 24px 96px;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+}
+
+.support-faq-content h1 {
+  margin: 0 0 20px;
+  font-size: 36px;
+  line-height: 1.4;
+  letter-spacing: -0.04em;
+}
+
+.support-faq-intro,
+.support-faq-status {
+  margin: 0;
+}
+
+.support-faq-status:not(:empty) {
+  margin-top: 24px;
+}
+
+.support-faq-index {
+  margin: 36px 0 56px;
+}
+
+.support-faq-index ul {
+  margin: 0;
+  padding-left: 24px;
+}
+
+.support-faq-index li + li {
+  margin-top: 8px;
+}
+
+.support-faq-content a {
+  color: #007db5;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.support-faq-content a:hover {
+  color: #005b85;
+}
+
+.support-faq-answer {
+  scroll-margin-top: calc(var(--support-header-height) + 24px);
+}
+
+.support-faq-answer + .support-faq-answer {
+  margin-top: 56px;
+}
+
+.support-faq-answer h2 {
+  margin: 0 0 12px;
+  font-size: 22px;
+  line-height: 1.5;
+  letter-spacing: -0.025em;
+}
+
+.support-faq-answer p {
+  margin: 0;
+}
+
+.support-faq-answer > a {
+  display: inline-block;
+  margin-top: 12px;
+}
+
+.support-faq-answer:focus-visible,
+.support-faq-page a:focus-visible,
+.support-faq-page button:focus-visible {
+  outline: 2px solid #007db5;
+  outline-offset: 5px;
+}
+
+.support-faq-retry {
+  min-height: 44px;
+  margin-top: 16px;
+  padding: 8px 16px;
+  border: 1px solid #777;
+  border-radius: 4px;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (max-width: 620px) {
+  .support-faq-page { --support-header-height: 64px; }
+  .support-faq-content { padding: calc(var(--support-header-height) + 40px) 20px 64px; }
+  .support-faq-content h1 { font-size: 30px; }
+  .support-faq-answer h2 { font-size: 20px; }
+  .support-faq-index { margin: 28px 0 44px; }
+  .support-faq-index a { display: block; min-height: 44px; padding-block: 6px; }
+  .support-faq-index li + li { margin-top: 0; }
+  .support-faq-answer + .support-faq-answer { margin-top: 44px; }
+  .support-back { gap: 4px; font-size: 14px; }
+  .support-back svg { width: 20px; height: 20px; }
+  .support-inquiry-link { font-size: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(.support-faq-page) { scroll-behavior: auto; }
+}

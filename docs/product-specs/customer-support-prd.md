@@ -8,6 +8,28 @@
 | 이슈·브랜치 | [이슈 #42](https://github.com/JooonWooKim/nanacocoa-service/issues/42) · `feature/42` → `origin/feature/42` |
 | 대상 | 비회원 FAQ 방문자, 회원 문의자, 문의에 답변하는 운영자 |
 
+## 2026-11-29 FAQ 화면 개편
+
+사용자가 승인한 시안에 따라 `support.html`을 흰 배경의 질문 목차와 안내 본문으로
+개편했다. 최초 검증 기준은 `feature/73`의 HEAD `fa35242`이며 후속 변경은
+[이슈 #75](https://github.com/JooonWooKim/nanacocoa-service/issues/75)·`feature/75`에서 관리한다. main 반영은 대기 중이다. 기본 고객센터의 [이슈 #42](https://github.com/JooonWooKim/nanacocoa-service/issues/42)·
+[PR #43](https://github.com/JooonWooKim/nanacocoa-service/pull/43) 병합 상태와 구분한다.
+
+- 메인과 같은 실제 로고를 표시한 고정 헤더에 뒤로가기와 1:1 문의 진입점을 제공한다.
+  로고는 메인으로, 뒤로가기는 이전 페이지로 이동한다. 이전 페이지가 없거나 지원
+  브라우저에서 새 탭의 빈 기록만 있는 경우 메인으로 이동한다.
+- 질문 선택은 `#faq-{항목 ID}`의 안내로 스크롤하고 초점을 이동한다. 방문 기록은
+  교체하므로 여러 질문을 선택한 뒤에도 이전 페이지로 한 번에 돌아갈 수 있다.
+  지연 조회·직접 주소 진입·새로고침에서도 안내를 찾으며 고정 헤더에 제목이 가리지 않는다.
+- 비밀번호 복구와 내 문의는 기존 화면에 연결한다. FAQ API·문답·배송 정책 링크와
+  로딩·정상 빈 목록·실패·수동 재시도를 유지하며 서버·DB·인증 계약은 변경하지 않는다.
+- 전체 JavaScript 100개(FAQ 신규 6개 포함), 하네스 Java 268개 실패·skip 0개,
+  Chrome 320/390/620/768/1024/1440px와 키보드·뒤로가기·오류 복구 검증은 PASS다.
+  전체 check는 기존 아키텍처 예외 3개·보안 예외 1개만 BASELINED이며 smoke도 PASS다.
+
+[실행·검증 기록](../exec-plans/completed/support-faq-layout.md)에 결과와 실제 화면 캡처 위치를
+기록했다. 이번 UI의 main 반영·배포 대상 확인과 기존 FAQ 운영 문구 최종 검토·정책 승인은 남아 있다.
+
 ## 목표와 범위
 
 현재 홈·상품 목록·상세·장바구니 등에 흩어진 FAQ와 1:1 Q&A 링크를 실제 고객센터로 연결한다. FAQ는 공개하고, 문의 내용과 답변은 문의한 회원과 운영자만 볼 수 있다. 첨부파일, 답변 후 추가 대화, FAQ 편집 화면과 외부 발송은 후속 범위다. 문의를 접수하거나 답해도 주문·배송·환불 상태는 변경되지 않는다.
