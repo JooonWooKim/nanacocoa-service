@@ -26,27 +26,84 @@
     const status = faq.querySelector("[data-faq-status]");
     const list = faq.querySelector("[data-faq-list]");
     const retry = faq.querySelector("[data-faq-retry]");
+    const index = faq.querySelector("[data-faq-index]");
+    const questions = faq.querySelector("[data-faq-questions]");
+
+    function showAnswer(hash) {
+      let id;
+      try { id = decodeURIComponent(hash.slice(1)); }
+      catch { return; }
+      const answer = document.getElementById(id);
+      if (!answer || !list.contains(answer)) return;
+      answer.focus({preventScroll: true});
+      answer.scrollIntoView({block: "start"});
+    }
+
+    document.querySelector("[data-faq-back]").addEventListener("click", () => {
+      // 새 탭의 about:blank도 history.length에 포함되는 브라우저를 구분한다.
+      const canGoBack = window.history.length > 1
+        && (window.navigation?.canGoBack !== false || Boolean(document.referrer));
+      if (canGoBack) window.history.back();
+      else window.location.assign("index.html");
+    });
+    window.addEventListener("hashchange", () => showAnswer(window.location.hash));
+
     async function load() {
       retry.hidden = true;
+      index.hidden = true;
+      questions.replaceChildren();
+      list.replaceChildren();
+      list.setAttribute("aria-busy", "true");
       status.textContent = "FAQ를 불러오는 중입니다.";
       try {
         const rows = await call("/api/support/faq");
         if (!Array.isArray(rows)) throw new Error();
+        const links = [];
         list.replaceChildren(...rows.map(row => {
-          const item = element("article", "", "inventory-card");
-          item.append(element("h3", row.question), element("p", row.answer, "support-text"));
+          const item = element("article", "", "support-faq-answer");
+          item.id = "faq-" + row.id;
+          item.tabIndex = -1;
+          item.setAttribute("aria-labelledby", item.id + "-title");
+          const heading = element("h2", row.question);
+          heading.id = item.id + "-title";
+          item.append(heading, element("p", row.answer, "support-text"));
+
+          const question = element("li", "");
+          const anchor = element("a", row.question);
+          anchor.href = "#" + encodeURIComponent(item.id);
+          anchor.addEventListener("click", event => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            // 목차 이동이 이전 페이지로 돌아가기를 방해하지 않도록 기록을 교체한다.
+            window.history.replaceState(window.history.state, "", anchor.href);
+            showAnswer(window.location.hash);
+          });
+          question.append(anchor);
+          links.push(question);
+
           if (row.policyHref === "policies.html?document=SHIPPING_RETURN") {
             const link = element("a", "배송·취소·반품 안내");
             link.href = row.policyHref;
             item.append(link);
           }
+          if (row.id === "recover-account" || row.id === "inquiry-answer") {
+            const recovery = row.id === "recover-account";
+            const link = element("a", recovery ? "비밀번호 찾기 바로가기" : "내 문의 확인하기");
+            link.href = recovery ? "password-recovery.html" : "support-inquiries.html";
+            item.append(link);
+          }
           return item;
         }));
+        questions.replaceChildren(...links);
+        index.hidden = rows.length === 0;
         status.textContent = rows.length ? "" : "게시된 FAQ가 없습니다.";
+        showAnswer(window.location.hash);
       } catch {
         list.replaceChildren();
         status.textContent = "FAQ를 불러오지 못했습니다.";
         retry.hidden = false;
+      } finally {
+        list.setAttribute("aria-busy", "false");
       }
     }
     retry.addEventListener("click", load);
