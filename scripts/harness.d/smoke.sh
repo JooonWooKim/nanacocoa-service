@@ -16,20 +16,26 @@ compose_with_placeholders() {
 		DB_USERNAME=harness_config_only \
 		DB_PASSWORD=harness_config_only \
 		MYSQL_ROOT_PASSWORD=harness_config_only \
+		MYSQL_PORT=23306 \
 		REDIS_PASSWORD=harness_config_only \
 		JWT_SECRET=harness_config_only_32_bytes_minimum \
 		docker compose --env-file /dev/null "$@"
 }
 status_format=$(printf '{{.Service}}\t{{.State}}\t{{.Health}}')
 
-if ! (
-	cd "$PROJECT_DIR" &&
-	compose_with_placeholders config --quiet
-); then
+check_db_access() (
+	mode=$1
+	shift
+	cd "$PROJECT_DIR" || exit 1
+	model=$(compose_with_placeholders -f compose.yaml "$@" config --no-env-resolution --format json 2>/dev/null) || exit 1
+	printf '%s\n' "$model" | python3 -B "$HARNESS_COMMAND_DIR/mysql-compose-policy.py" "$mode"
+)
+
+if ! check_db_access default || ! check_db_access debug -f deploy/compose.mysql-debug.yml; then
 	record_status smoke FAIL "docker compose 구성이 유효하지 않음"
-	fail_with_guidance "smoke" "Compose 보간·구성 검증 실패" "./scripts/harness bootstrap을 실행한 뒤 docker compose config를 실행하세요."
+	fail_with_guidance "smoke" "Compose 보간·MySQL 접근 정책 검증 실패" "공용 템플릿의 적용 상태와 로컬 디버그 오버레이를 확인하세요."
 fi
-status_line PASS "Compose 구성" "compose.yaml이 비프로덕션 placeholder로 정상 보간됨"
+status_line PASS "Compose 구성" "비프로덕션 설정으로 기본·디버그 MySQL 접근 정책 확인"
 
 if (
 	cd "$PROJECT_DIR" &&

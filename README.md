@@ -109,7 +109,24 @@ MySQL 데이터는 `mysql-data` named volume에 저장됩니다. `docker compose
 ## 네트워크와 헬스체크
 
 - `app`: `127.0.0.1:${APP_PORT:-8080}`에서만 접근 가능
-- `mysql`: Compose 내부의 `mysql:3306`과 호스트의 `127.0.0.1:${MYSQL_PORT:-3306}`에서 접근
+- `mysql`: 기본 구성에서 Compose 내부의 `mysql:3306`으로 접근
 - `redis`: Compose 내부의 `redis:6379`으로만 접근하며 비밀번호 필수
 - 앱은 MySQL과 Redis 헬스체크가 모두 성공한 후 시작
 - 앱 헬스체크는 `/actuator/health` 사용
+
+### 로컬 MySQL 접속
+
+컨테이너 안에서 SQL을 실행할 때는 `docker compose exec mysql sh -c 'mysql -u "$MYSQL_USER" -p "$MYSQL_DATABASE"'`를 사용합니다.
+호스트 SQL 클라이언트를 사용할 때는 저장소 루트의 같은 Compose 프로젝트에서 디버그 오버레이를 명시합니다.
+
+```bash
+docker compose -f compose.yaml -f deploy/compose.mysql-debug.yml up -d --wait
+```
+
+이 실행에서만 `127.0.0.1:${MYSQL_PORT:-3306}`으로 접속합니다. 충돌하면 `MYSQL_PORT`에 빈 포트를 지정합니다.
+디버그 접속을 닫을 때는 같은 프로젝트에서 `docker compose -f compose.yaml up -d --wait`를 실행합니다.
+두 구성 모두 기존 `mysql-data` 볼륨을 사용합니다. 설정을 전환하면 MySQL 컨테이너가 재생성될 수 있습니다.
+
+기존 `compose.yaml`이 이전 공용 템플릿과 같으면 백업한 뒤 `deploy/templates/compose.template.yml`로 갱신합니다.
+직접 수정한 설정에는 템플릿의 MySQL 포트와 `database-client` 네트워크 제거분을 반영합니다.
+실행 중인 스택에는 다음 Compose 재실행 시 설정이 적용됩니다.

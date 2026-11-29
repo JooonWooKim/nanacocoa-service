@@ -121,6 +121,10 @@ if ! python3 -B "$PROJECT_DIR/src/test/python/test_mysql_quality.py" >/dev/null 
 	printf '격리 MySQL 품질 검사 fixture 실패 · test_mysql_quality.py를 확인하세요\n' >> "$violations"
 fi
 
+if ! python3 -B "$PROJECT_DIR/src/test/python/test_mysql_compose_policy.py" >/dev/null 2>&1; then
+	printf 'MySQL Compose 접근 정책 fixture 실패 · test_mysql_compose_policy.py를 확인하세요\n' >> "$violations"
+fi
+
 if ! python3 -B "$PROJECT_DIR/src/test/python/test_incident_evidence.py" >/dev/null 2>&1; then
 	printf '장애 해결 자료 fixture 실패 · test_incident_evidence.py를 확인하세요\n' >> "$violations"
 fi

@@ -116,6 +116,7 @@ if ! grep -Eq '^[[:space:]]+TOSS_PAYMENTS_ENABLED: \$\{TOSS_PAYMENTS_ENABLED:-fa
 	! grep -Eq '^[[:space:]]+PAYMENT_RECONCILIATION_ENABLED: \$\{PAYMENT_RECONCILIATION_ENABLED:-false\}$' "$PROJECT_DIR/compose.yaml"; then
 	printf '%s\n' 'NC-OPS-002|compose.yaml|실제 Toss 연동 또는 자동 복구의 비활성 기본값을 확인할 수 없음' >> "$risks"
 fi
+# Keep recognizing the legacy generated file after removing the baseline exception.
 if grep -Fq '127.0.0.1:${MYSQL_PORT:-3306}:3306' "$PROJECT_DIR/compose.yaml" 2>/dev/null; then
 	printf '%s\n' 'NC-OPS-003|compose.yaml|MySQL이 기본적으로 host loopback에 공개됨' >> "$risks"
 fi

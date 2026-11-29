@@ -1,0 +1,13 @@
+services:
+  mysql:
+    ports:
+      - host_ip: 127.0.0.1
+        published: "${MYSQL_PORT:-3306}"
+        target: 3306
+        protocol: tcp
+    networks:
+      - backend
+      - database-client
+
+networks:
+  database-client:
