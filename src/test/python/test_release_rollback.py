@@ -66,10 +66,27 @@ class ReleaseRollbackTest(unittest.TestCase):
         http.assert_called_once_with(stack.port.return_value, "/api/orders/REHEARSAL-ORDER",
                                      "ROLLBACK_START_OR_ORDER_READ_FAILED", headers={"Cookie": "fixture-session"})
 
-    def rehearsed(self, candidate_error=None, final_rows=None, cleanup_error=None):
+    def rehearsed(self, candidate_error=None, final_rows=None, cleanup_error=None, changed_payment_field=None):
         stacks = [mock.Mock(image=f"synthetic-image-{i}", owned=False, docker=["docker"]) for i in range(3)]
         stacks[0].mysql_tool.return_value = b"private fixture dump"
         stacks[-1].close.side_effect = cleanup_error
+
+        def transaction_query(changed_field):
+            def query(_database, sql, _reason):
+                if not sql.startswith(b"SELECT "):
+                    return b""
+                rows = []
+                for statement in sql.decode().splitlines():
+                    columns, source = statement.removeprefix("SELECT ").split(" FROM ")
+                    rows.append("\t".join(
+                        "synthetic-altered-value" if source.startswith("payments ") and name == changed_field else name
+                        for name in columns.split(",")
+                    ))
+                return "\n".join(rows).encode()
+            return query
+
+        stacks[0].mysql.side_effect = transaction_query(None)
+        stacks[1].mysql.side_effect = transaction_query(changed_payment_field)
 
         def ready(_stack, reason):
             if reason.startswith("CANDIDATE_") and candidate_error:
@@ -81,7 +98,6 @@ class ReleaseRollbackTest(unittest.TestCase):
                 mock.patch.object(rehearsal, "Stack", side_effect=stacks) as stack_factory, \
                 mock.patch.object(rehearsal, "command") as command, \
                 mock.patch.object(rehearsal, "fingerprint", side_effect=[rows, final_rows or rows]), \
-                mock.patch.object(rollback, "transaction_state", return_value=rows), \
                 mock.patch.object(rollback, "import_backup") as importer, \
                 mock.patch.object(rollback, "application_ready", side_effect=ready):
             code, result = self.cli()
@@ -106,6 +122,15 @@ class ReleaseRollbackTest(unittest.TestCase):
         self.assertEqual((code, result["reason"]), (1, str(error)))
         self.assertNotIn("candidate-upgrade", result["completed"])
         self.assertIn("rollback-application", result["completed"])
+
+    def test_changed_payment_identity_or_idempotency_field_fails_candidate_upgrade(self):
+        for field in ("payment_key", "approval_idempotency_key", "compensation_idempotency_key", "request_fingerprint"):
+            with self.subTest(field=field):
+                code, result, *_ = self.rehearsed(changed_payment_field=field)
+                self.assertEqual((code, result["result"], result["reason"]), (1, "FAIL", "UPGRADE_DATA_MISMATCH"))
+                self.assertNotIn("candidate-upgrade", result["completed"])
+                self.assertEqual(result["completed"][-3:], ["rollback-restore", "rollback-application", "cleanup"])
+                self.assertNotIn("synthetic-altered-value", json.dumps(result))
 
     def test_interrupt_never_starts_a_new_restore_stack(self):
         code, result, stacks, factory, *_ = self.rehearsed(candidate_error=rollback.RehearsalError("INTERRUPTED"))

@@ -26,7 +26,10 @@ TRANSACTION_COLUMNS = {
     "products": "id,name,price,stock_quantity,reserved_quantity",
     "orders": "id,order_id,member_id,total_amount,status,created_at,updated_at",
     "order_items": "id,order_id,product_id,unit_price,quantity,line_amount",
-    "payments": "id,order_id,amount,status,approved_at,created_at,updated_at",
+    "payments": (
+        "id,order_id,payment_key,approval_idempotency_key,compensation_idempotency_key,request_fingerprint,"
+        "amount,status,approved_at,created_at,updated_at"
+    ),
     "member_policy_consents": "id,member_id,document_code,document_version,agreed,content_hash,recorded_at",
 }
 

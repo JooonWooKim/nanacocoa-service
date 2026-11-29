@@ -50,7 +50,7 @@
 5. [주문·결제 장애 추적](order-payment-observability-prd.md)은 [PR #58](https://github.com/JooonWooKim/nanacocoa-service/pull/58)로 main에 반영됐다. 요청 번호로 해당 기록을 찾고, 관련 코드·절차와 권장 검사를 해결 자료로 묶는다. 운영 담당자 인수를 이어서 추적한다. [Slack 장애 접수와 해결 자료 회신](slack-incident-intake-prd.md)은 [PR #60](https://github.com/JooonWooKim/nanacocoa-service/pull/60)로 main에 반영됐다. [주문·결제 AI 장애 분석](incident-analysis-prd.md)은 [PR #62](https://github.com/JooonWooKim/nanacocoa-service/pull/62)로 모의 구현이 main에 반영됐다. [장애 분석 실제 모델 파일럿](incident-analysis-live-pilot-prd.md)은 [PR #64](https://github.com/JooonWooKim/nanacocoa-service/pull/64)로 main에 반영됐다. 전용 프로젝트에서 합성 실제 호출을 인수한다. [장애 자료 실제 Slack 회신 파일럿](slack-incident-reply-pilot-prd.md)은 `feature/65`에 구현했다. 실제 테스트 스레드 인수와 Slack 이벤트 수신은 후속으로 추적한다.
 6. [배포 후보 격리 리허설](release-rehearsal-prd.md)은 `feature/67`에서 구현했다. 출시 후보가 확정되면 해당 SHA의 `REHEARSAL` 행을 발급해 운영 배포 사전점검에 넣는다.
    [증거 수집 명령](release-evidence-prd.md)은 같은 후보의 GitHub `QUALITY` 행을 대조해 이 입력을 생성한다. [병합 후 Quality 실행](https://github.com/JooonWooKim/nanacocoa-service/actions/runs/45945499074)의 아티팩트를 내려받아 BASELINED 보존을 확인했다.
-   [롤백 리허설](release-rollback-prd.md)은 이전 버전 앱으로 복원된 주문을 읽어 배포 승인 검토에 필요한 기술 증거를 남긴다.
+   [롤백 리허설](release-rollback-prd.md)은 후보 이행 전후의 결제 키·멱등성 정보 보존을 확인하고, 이전 버전 앱으로 복원된 주문을 읽어 배포 승인 검토에 필요한 기술 증거를 남긴다.
 7. 판매자와 협의할 수 있게 되면 아래 후순위 운영 작업을 재개한다. 확정한 조건을 문서·서버 설정과 대조하고 실제 데이터 등록, 전체 인스턴스 배포·최종 운영 검증을 거쳐 출시한다. 승인·설정 전에는 신규 가입·RETURN 신규 신청/처리·실거래를 활성화하지 않는다.
 
 2026-11-26 주문·결제 장애 추적 검증에서 H2 Java 268개, 격리 MySQL 8.4.10 집중 68개, 실제 모의 PG HTTP 종단 6개가 통과했다. Chrome checkout의 승인 거절 요청 번호를 정형 로그와 확인했으며 같은 번호로 비식별 해결 자료를 생성했다. 전체 하네스는 기존 구조·보안 예외가 유지된 `BASELINED`다. 로컬 검증 근거와 남은 운영 인수 범위는 실행 기록에서 추적한다. [구현·검증 실행 기록](../exec-plans/completed/order-payment-observability-implementation.md)
