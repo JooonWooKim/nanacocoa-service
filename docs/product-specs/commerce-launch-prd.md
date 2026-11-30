@@ -5,6 +5,7 @@
 | 상태 | 기술 개발·검증 우선 · 판매자 운영 기준 협의는 후순위 대기(실제 출시 전 필수) |
 | 기준일 | 2026-11-27 확인한 main `98486f6847118c07e90720abee40dd097355a552` · [PR #64](https://github.com/JooonWooKim/nanacocoa-service/pull/64) 병합 |
 | 대상 | 구매 회원, 배송·환불 운영자, 출시 승인 담당자 |
+| 배송 운영 UI 기준 | 2026-11-30 · main `5e929fc` 기준 [이슈 #79](https://github.com/JooonWooKim/nanacocoa-service/issues/79)의 `feature/79` 로컬 구현 · main 반영 대기 |
 | FAQ UI 기준 | 2026-11-29 최초 검증 `fa35242` · [이슈 #75](https://github.com/JooonWooKim/nanacocoa-service/issues/75)·`feature/75`에서 후속 UI 관리, main 반영 대기 |
 
 ## 목표
@@ -35,7 +36,7 @@
 | RETURN | P0 출시 검증 | [취소·반품·환불](cancellation-return-prd.md) | [이슈 #26](https://github.com/JooonWooKim/nanacocoa-service/issues/26)의 신청·운영 승인·회수·검수·환불·복구·재입고 및 재신청 키 수정이 [PR #27](https://github.com/JooonWooKim/nanacocoa-service/pull/27)으로 main 반영 완료. Codex 재리뷰 지적 없음 | 브라우저 확인창·환불·재입고 및 기술 종단은 이슈 #32에서 완료. 정책 승인·설정·운영 활성화 별도 |
 | STOCK | P0 출시 검증 | 재고·품절 관리 | PR #9 병합. 재고 예약·판매 확정·해제·검수 재입고 구현 | 실재고 등록과 판매 활성화, RETURN·PAY 기술 회귀는 이슈 #32에서 완료 |
 | ORDER | P0 출시 검증 | 내 주문 목록·상세 조회 | PR #11 병합. [본인 주문 목록·상세](order-history-prd.md) 구현 및 배송 조회 연결 | RETURN 상태·소유권·재로그인·기존 주문 기술 회귀 완료. 배포 대상 인수 별도 |
-| SHIP | P0 출시 검증 | 배송 관리 | 배송 구현 커밋 `125e46e`가 main에 병합. 관리자 출고·송장·배송 완료 및 구매자 조회 구현 | V6 기존 주문·SEC·RETURN 기술 회귀와 브라우저 출고/배송 완료 PASS. 운영 택배사 설정·실데이터 대조 별도 |
+| SHIP | P0 출시 검증 | 배송 관리 | 배송 구현 커밋 `125e46e`가 main에 병합. [Tabler 운영 UI](shipping-admin-ui-prd.md)는 [이슈 #79](https://github.com/JooonWooKim/nanacocoa-service/issues/79)에서 로컬 구현·검증, main 반영 대기 | 기존 V6·SEC·RETURN 회귀 및 새 UI 브라우저·배송 집중 테스트 PASS. 운영 택배사 설정·실데이터 대조와 배포 인수 별도 |
 | CART | P1 · main 반영 완료 | [회원 장바구니·복수 상품 주문](cart-prd.md) | [이슈 #34](https://github.com/JooonWooKim/nanacocoa-service/issues/34), main `3ed0c59` 기준 `feature/34` 로컬 구현. 서버 저장·선택 checkout·승인 후 정리 및 복구/경합 검증 | PR #35 병합 완료 · 배포 대상 인수·운영 승인 별도 |
 | ACCOUNT-ADDRESS | P1 · main 반영 완료 | [회원 배송지·checkout 선택](shipping-address-prd.md) | [이슈 #36](https://github.com/JooonWooKim/nanacocoa-service/issues/36), main `8ae5def` 기준 `feature/36` 구현. 주소록·기본 포인터·버전/재전송 방어·checkout 기본 자동 입력·주문 스냅샷 유지 | PR #37 병합 완료 · 배포 대상 인수·운영 승인 별도 |
 | ACCOUNT-RECOVERY | P1 · 로컬 구현·기술 검증 완료 / main 미반영 | [이메일 비밀번호 복구](account-recovery-prd.md) | [이슈 #38](https://github.com/JooonWooKim/nanacocoa-service/issues/38), main `f2ccaf4` 기준 `feature/38`에서 익명 요청·DB 제한·SMTP/모의 발송·일회용 토큰·모든 세션 만료·화면 구현. RECOVERY-01~10 PASS, 최종 check는 기존 구조/보안 예외만 BASELINED | 커밋·원격 반영·main 병합, 실제 발송 공급자 선정·배포 대상 인수·운영 활성화 별도 |
@@ -134,6 +135,8 @@ test-baseline·eval 63개는 PASS이고 check는 기존 구조/보안 예외만 
 
 [배송관리 구현 PRD](shipping-management-prd.md)에 상태 전이, 화면·서버 계약,
 취소와의 경합, 출시 검증 기준을 정의한다.
+
+[배송 운영 UI PRD](shipping-admin-ui-prd.md)는 배송 주문 표와 상세 패널 개편을 다룬다. 합성 주문으로 데스크톱·모바일 및 기존 저장·권한 복구 흐름을 검증했다. 개편은 main 반영 대기 상태다.
 
 - 관리자는 주문 번호·배송 상태로 배송 준비 주문을 찾아 출고와 배송 완료를 기록한다. 출고에 택배사와 송장 번호를 요구하고 등록·수정 이력에 담당자, 시각, 사유를 남긴다. 배송 준비, 배송 중, 배송 완료는 주문·결제 상태와 별도로 표시한다.
 - 구매자는 본인 주문에서 배송 상태, 택배사, 송장 번호와 출고 이후 제공되는 조회 링크를 확인한다. 운영자가 상태를 갱신하는 방식으로 첫 출시를 제안한다.
