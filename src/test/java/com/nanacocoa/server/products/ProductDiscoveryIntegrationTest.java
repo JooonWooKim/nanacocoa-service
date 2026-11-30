@@ -139,6 +139,65 @@ class ProductDiscoveryIntegrationTest {
         mvc.perform(get(API + "/search").param("category", "9223372036854775807")).andExpect(status().isNotFound());
     }
 
+    @Test void priceSortingCombinesNameAndCategoryAndPreservesResponse() throws Exception {
+        Long category = createCategory("가격");
+        var low = product(fixture + " price low", category);
+        low.setPrice(10000L);
+        products.saveAndFlush(low);
+        var high = product(fixture + " price high", category);
+        high.setPrice(90000L);
+        products.saveAndFlush(high);
+        product(fixture + " price other category", createCategory("다른 가격"));
+        product("제외 " + fixture, category);
+        for (String sort : List.of("PRICE_ASC", "PRICE_DESC")) {
+            boolean ascending = sort.equals("PRICE_ASC");
+            mvc.perform(get(API + "/search").param("q", fixture + " price")
+                    .param("category", category.toString()).param("sort", sort))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalItems").value(2))
+                    .andExpect(jsonPath("$.data.totalPages").value(1))
+                    .andExpect(jsonPath("$.data.items[0].id").value(ascending ? low.getId() : high.getId()))
+                    .andExpect(jsonPath("$.data.items[1].id").value(ascending ? high.getId() : low.getId()))
+                    .andExpect(jsonPath("$.data.items[0].stockQuantity").doesNotExist());
+        }
+    }
+
+    @Test void equalPriceSortingUsesDateThenIdAcrossPages() throws Exception {
+        var ids = new ArrayList<Long>();
+        Products newest = null;
+        for (int i = 0; i < 25; i++) {
+            var item = product(fixture + " same price " + i, null);
+            if (i == 0) newest = item;
+            else ids.add(item.getId());
+        }
+        newest.setCreatedAt(LocalDateTime.of(2027, 1, 1, 0, 0));
+        products.saveAndFlush(newest);
+        Collections.reverse(ids);
+        ids.add(0, newest.getId());
+        for (String sort : List.of("PRICE_ASC", "PRICE_DESC")) {
+            mvc.perform(get(API + "/search").param("q", fixture).param("sort", sort))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.items.length()").value(24))
+                    .andExpect(jsonPath("$.data.items[0].id").value(ids.get(0)))
+                    .andExpect(jsonPath("$.data.items[1].id").value(ids.get(1)))
+                    .andExpect(jsonPath("$.data.items[23].id").value(ids.get(23)));
+            mvc.perform(get(API + "/search").param("q", fixture).param("sort", sort).param("page", "2"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.items.length()").value(1))
+                    .andExpect(jsonPath("$.data.items[0].id").value(ids.get(24)));
+        }
+    }
+
+    @Test void omittedSortMatchesNewestAndUnknownSortIsRejected() throws Exception {
+        var older = product(fixture + " older", null);
+        var latest = product(fixture + " newer", null);
+        var defaults = discovery.search(fixture, null, 1);
+        assertThat(defaults.items()).extracting(item -> item.getId())
+                .containsExactly(latest.getId(), older.getId());
+        mvc.perform(get(API + "/search").param("q", fixture).param("sort", "NEWEST"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].id").value(latest.getId()));
+        for (String sort : List.of("", "price_asc", "price", "p.price desc")) {
+            mvc.perform(get(API + "/search").param("sort", sort)).andExpect(status().isBadRequest());
+        }
+    }
+
     @Test void renameHideAndRestoreKeepsIdAndProductLink() throws Exception {
         long id = createCategory("기존");
         var product = product(fixture + " category", id);

@@ -27,6 +27,14 @@ public interface ProductsRepository extends JpaRepository<Products, Long> {
     List<Products> search(@Param("term") String term, @Param("category") Long category,
             org.springframework.data.domain.Pageable page);
 
+    @Query("select p from Products p" + SEARCH_FILTER + " order by p.price asc, p.createdAt desc, p.id desc")
+    List<Products> searchByPriceAsc(@Param("term") String term, @Param("category") Long category,
+            org.springframework.data.domain.Pageable page);
+
+    @Query("select p from Products p" + SEARCH_FILTER + " order by p.price desc, p.createdAt desc, p.id desc")
+    List<Products> searchByPriceDesc(@Param("term") String term, @Param("category") Long category,
+            org.springframework.data.domain.Pageable page);
+
 	boolean existsByName(String name);
 
 	List<Products> findAllByOrderByCreatedAtDescIdDesc();

@@ -23,8 +23,9 @@ public class ProductDiscoveryController {
 
     @GetMapping("/search")
     public ResponseEntity<SuccessMessage<Search>> search(@RequestParam(required = false) String q,
-            @RequestParam(required = false) Long category, @RequestParam(defaultValue = "1") int page) {
-        return response(HttpStatus.OK, "상품 검색 성공", discovery.search(q, category, page));
+            @RequestParam(required = false) Long category, @RequestParam(defaultValue = "1") int page,
+            @RequestParam(required = false) String sort) {
+        return response(HttpStatus.OK, "상품 검색 성공", discovery.search(q, category, page, sort));
     }
 
     @GetMapping("/categories")

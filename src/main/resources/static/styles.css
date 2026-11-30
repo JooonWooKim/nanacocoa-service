@@ -2801,6 +2801,34 @@ textarea.product-register-input {
   overflow-wrap: anywhere;
 }
 
+/* 상품 목록의 카테고리·정렬과 헤더 검색은 이 페이지에서만 적용한다. */
+.product-discovery-page { --product-header-height: 72px; }
+.product-discovery-page .products-section { padding-top: calc(var(--product-header-height) + 40px); }
+.product-discovery-page .header-product-search:not([hidden]) ~ .products-page .products-section { padding-top: calc(var(--product-header-height) + 121px); }
+.product-discovery-page #products-title { margin: 0; text-align: center; font-size: 24px; color: #111; }
+.product-categories { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px 18px; margin: 40px 0 72px; }
+.product-categories button { min-height: 44px; padding: 8px 20px; border: 0; border-radius: 999px; background: #f6f6f6; color: #666; font: inherit; font-size: 14px; cursor: pointer; overflow-wrap: anywhere; max-width: 100%; }
+.product-categories button[aria-pressed="true"] { background: #292323; color: #fff; }
+.product-categories button:disabled { cursor: default; }
+.product-list-meta { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 32px; }
+.product-discovery-page .product-total { color: #666; font-size: 14px; font-weight: 400; }
+.product-discovery-page .product-total strong { color: #111; font-size: inherit; font-weight: 400; }
+.product-sort { margin-left: auto; }
+.product-sort select { min-height: 44px; max-width: 100%; padding: 8px 28px 8px 12px; border: 0; background: #fff; color: #222; font: inherit; font-size: 14px; cursor: pointer; }
+.header-product-search { position: fixed; z-index: 49; top: var(--product-header-height); left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 16px max(20px, calc((100vw - 760px) / 2)); margin: 0; background: #fff; border-bottom: 1px solid var(--line); }
+.header-product-search[hidden] { display: none; }
+.header-product-search input { flex: 1; min-width: 0; min-height: 48px; padding: 10px 12px; border: 1px solid #aaa; border-radius: 4px; font: inherit; font-size: 16px; }
+.product-search-close { flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: #222; font: inherit; font-size: 26px; cursor: pointer; }
+.product-discovery-page button:focus-visible,
+.product-discovery-page select:focus-visible,
+.header-product-search input:focus-visible { outline: 2px solid #66534b; outline-offset: 3px; }
+@media (max-width: 620px) {
+  .product-discovery-page { --product-header-height: 64px; }
+  .product-categories { gap: 8px; margin: 28px 0 48px; }
+  .product-categories button { padding-inline: 16px; }
+  .product-discovery-page .product-list-meta { margin-bottom: 24px; }
+}
+
 /* FAQ는 질문 목차와 안내 본문을 제공하며 다른 고객센터 화면의 카드는 유지한다. */
 .support-faq-page {
   --support-header-height: 72px;
