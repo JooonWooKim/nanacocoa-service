@@ -10,7 +10,7 @@
     />
     <link rel="stylesheet" href="styles.css" />
   </head>
-  <body>
+  <body class="product-discovery-page">
     <header class="site-header" aria-label="상단 메뉴">
       <button class="icon-button menu-toggle" type="button" aria-label="메뉴 열기" aria-expanded="false" aria-controls="side-menu">
         <span class="menu-line"></span>
@@ -22,12 +22,12 @@
       </a>
 
       <nav class="quick-actions" aria-label="빠른 메뉴">
-        <a class="icon-button" href="#product-search" aria-label="검색">
+        <button class="icon-button" type="button" aria-label="검색" aria-expanded="false" aria-controls="product-search" data-header-search>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="11" cy="11" r="7"></circle>
             <path d="m16.5 16.5 4 4"></path>
           </svg>
-        </a>
+        </button>
         <a class="icon-button cart-link" href="#product-list" aria-label="장바구니">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6.5 8.5h11l1 11h-13l1-11Z"></path>
@@ -37,6 +37,12 @@
         </a>
       </nav>
     </header>
+
+    <form id="product-search" class="header-product-search" action="products.html" method="get" role="search" aria-label="상품 검색" data-discovery-form hidden>
+      <label class="visually-hidden" for="product-search-input">상품명</label>
+      <input id="product-search-input" type="search" name="q" maxlength="100" placeholder="상품명을 입력하세요" autocomplete="off">
+      <button class="product-search-close" type="button" aria-label="검색창 닫기" data-search-close>×</button>
+    </form>
 
     <aside class="side-menu" id="side-menu" aria-hidden="true">
       <div class="menu-session">
@@ -95,13 +101,19 @@
 
     <main class="products-page" id="top" data-products-page>
       <section class="products-section" id="product-list" aria-labelledby="products-title">
-        <h1 id="products-title">상품 목록</h1>
-        <form id="product-search" class="products-toolbar" action="products.html" method="get" data-discovery-form>
-          <label>상품명 <input type="search" name="q" maxlength="100"></label>
-          <label>카테고리 <select name="category"><option value="">전체</option></select></label>
-          <button type="submit">검색</button>
-        </form>
-        <p class="product-total" data-discovery-count hidden>검색 결과 <strong data-products-total></strong>개</p>
+        <h1 id="products-title">제품</h1>
+        <nav class="product-categories" aria-label="제품 카테고리" data-discovery-categories></nav>
+        <div class="product-list-meta">
+          <p class="product-total" data-discovery-count hidden><strong data-products-total></strong> items</p>
+          <label class="product-sort">
+            <span class="visually-hidden">상품 정렬</span>
+            <select name="sort" data-discovery-sort>
+              <option value="NEWEST">신상품</option>
+              <option value="PRICE_ASC">가격 낮은순</option>
+              <option value="PRICE_DESC">가격 높은순</option>
+            </select>
+          </label>
+        </div>
         <p role="status" aria-live="polite" data-discovery-state></p>
         <button type="button" data-discovery-retry hidden>다시 시도</button>
         <button type="button" data-discovery-recover hidden></button>

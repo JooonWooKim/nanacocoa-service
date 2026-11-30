@@ -33,8 +33,17 @@ public class ProductDiscoveryService {
 
     @Transactional
     public Search search(String query, Long category, int page) {
+        return search(query, category, page, null);
+    }
+
+    @Transactional
+    public Search search(String query, Long category, int page, String sort) {
         String term = query == null ? "" : query.strip();
+        String order = sort == null ? "NEWEST" : sort;
         if (term.length() > 100 || page < 1 || category != null && category < 1) {
+            throw new NanacocoaException(INVALID_REQUEST);
+        }
+        if (!List.of("NEWEST", "PRICE_ASC", "PRICE_DESC").contains(order)) {
             throw new NanacocoaException(INVALID_REQUEST);
         }
         if (category != null) {
@@ -44,9 +53,16 @@ public class ProductDiscoveryService {
         String normalized = term.toLowerCase(Locale.ROOT);
         long total = products.countSearch(normalized, category);
         long pages = total == 0 ? 0 : (total - 1) / PAGE_SIZE + 1;
-        List<ProductsResponse> items = page > pages ? List.of()
-                : products.search(normalized, category, PageRequest.of(page - 1, PAGE_SIZE))
-                    .stream().map(ProductsResponse::from).toList();
+        List<ProductsResponse> items = List.of();
+        if (page <= pages) {
+            var pageable = PageRequest.of(page - 1, PAGE_SIZE);
+            var matches = switch (order) {
+                case "PRICE_ASC" -> products.searchByPriceAsc(normalized, category, pageable);
+                case "PRICE_DESC" -> products.searchByPriceDesc(normalized, category, pageable);
+                default -> products.search(normalized, category, pageable);
+            };
+            items = matches.stream().map(ProductsResponse::from).toList();
+        }
         return new Search(items, total, page, pages);
     }
 

@@ -2,8 +2,11 @@
   const page = document.querySelector("[data-products-page]");
   if (!page) return;
 
-  const form = page.querySelector("[data-discovery-form]");
-  const category = form.elements.category;
+  const form = document.querySelector("[data-discovery-form]");
+  const searchButton = document.querySelector("[data-header-search]");
+  const closeSearch = form.querySelector("[data-search-close]");
+  const categories = page.querySelector("[data-discovery-categories]");
+  const sort = page.querySelector("[data-discovery-sort]");
   const grid = page.querySelector("[data-products-grid]");
   const count = page.querySelector("[data-discovery-count]");
   const total = page.querySelector("[data-products-total]");
@@ -19,7 +22,7 @@
   function locationParams() {
     const source = new URLSearchParams(window.location.search);
     const params = new URLSearchParams();
-    for (const field of ["q", "category", "page"]) {
+    for (const field of ["q", "category", "sort", "page"]) {
       if (source.has(field)) params.set(field, source.get(field));
     }
     return params;
@@ -35,15 +38,41 @@
   }
 
   function fillCategories(items, selected) {
-    const options = [new Option("전체", "")];
-    for (const item of items) options.push(new Option(item.name, String(item.id)));
-    if (selected && !options.some(option => option.value === selected)) {
-      const unavailable = new Option("이용할 수 없는 카테고리", selected);
-      unavailable.disabled = true;
-      options.push(unavailable);
+    const restoreFocus = categories.contains(document.activeElement);
+    const options = [{id: "", name: "전체"}, ...items];
+    if (selected && !options.some(item => String(item.id) === selected)) {
+      options.push({id: selected, name: "이용할 수 없는 카테고리", unavailable: true});
     }
-    category.replaceChildren(...options);
-    category.value = selected;
+    categories.replaceChildren(...options.map(item => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = item.name;
+      button.setAttribute("aria-pressed", String(String(item.id) === selected));
+      button.disabled = Boolean(item.unavailable);
+      button.addEventListener("click", () => {
+        const params = locationParams();
+        params.delete("page");
+        if (item.id === "") params.delete("category");
+        else params.set("category", String(item.id));
+        navigate(params);
+      });
+      return button;
+    }));
+    if (restoreFocus) categories.querySelector('[aria-pressed="true"]')?.focus({preventScroll: true});
+  }
+
+  function setSearchOpen(open, updateHash = true, returnFocus = false) {
+    form.hidden = !open;
+    searchButton.setAttribute("aria-expanded", String(open));
+    form.elements.q.value = locationParams().get("q") || "";
+    if (updateHash) {
+      const url = new URL(window.location.href);
+      if (open) url.hash = "product-search";
+      else if (url.hash === "#product-search") url.hash = "";
+      window.history.replaceState(window.history.state, "", url);
+    }
+    if (open) form.elements.q.focus({preventScroll: true});
+    else if (returnFocus) searchButton.focus({preventScroll: true});
   }
 
   function recoverWith(text, params) {
@@ -58,8 +87,9 @@
     activeRequest = request;
     const params = locationParams();
     form.elements.q.value = params.get("q") || "";
+    sort.value = params.get("sort") || "NEWEST";
     const selected = params.get("category") || "";
-    fillCategories([], selected);
+    categories.setAttribute("aria-busy", "true");
     status.textContent = "상품을 불러오는 중입니다.";
     grid.replaceChildren();
     grid.setAttribute("aria-busy", "true");
@@ -117,15 +147,20 @@
       status.textContent = "상품 목록을 불러오지 못했습니다.";
       retry.hidden = false;
     } finally {
-      if (activeRequest === request && !request.signal.aborted) grid.setAttribute("aria-busy", "false");
+      if (activeRequest === request && !request.signal.aborted) {
+        grid.setAttribute("aria-busy", "false");
+        categories.setAttribute("aria-busy", "false");
+      }
     }
   }
 
   function search() {
-    const params = new URLSearchParams();
+    const params = locationParams();
+    params.delete("page");
     const term = form.elements.q.value.trim();
     if (term) params.set("q", term);
-    if (category.value) params.set("category", category.value);
+    else params.delete("q");
+    setSearchOpen(false, true, true);
     navigate(params);
   }
 
@@ -133,10 +168,30 @@
     event.preventDefault();
     search();
   });
-  category.addEventListener("change", search);
+  searchButton.addEventListener("click", () => {
+    if (form.hidden) setSearchOpen(true);
+    else form.requestSubmit();
+  });
+  closeSearch.addEventListener("click", () => setSearchOpen(false, true, true));
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !form.hidden) {
+      event.preventDefault();
+      setSearchOpen(false, true, true);
+    }
+  });
+  sort.addEventListener("change", () => {
+    const params = locationParams();
+    params.delete("page");
+    if (sort.value === "NEWEST") params.delete("sort");
+    else params.set("sort", sort.value);
+    navigate(params);
+  });
   retry.addEventListener("click", load);
-  window.addEventListener("popstate", load);
+  function syncSearchPanel() { setSearchOpen(window.location.hash === "#product-search", false); }
+  window.addEventListener("hashchange", syncSearchPanel);
+  window.addEventListener("popstate", () => { load(); syncSearchPanel(); });
   window.addEventListener("pagehide", () => activeRequest?.abort());
-  window.addEventListener("pageshow", event => { if (event.persisted) load(); });
+  window.addEventListener("pageshow", event => { if (event.persisted) { load(); syncSearchPanel(); } });
   load();
+  syncSearchPanel();
 })();
