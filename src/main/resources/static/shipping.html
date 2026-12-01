@@ -1,35 +1,78 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-bs-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>배송 관리 · 나나코코아</title>
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="tabler-shipping.min.css" />
+    <link rel="stylesheet" href="shipping-admin.css" />
   </head>
-  <body class="mypage-body">
-    <main class="mypage-page" aria-labelledby="shipping-title">
-      <nav class="order-history-nav"><a href="index.html">홈</a><a href="inventory.html">재고 관리</a> · <a href="payment-operations.html">결제·환불 운영</a></nav>
-      <header class="mypage-heading"><h1 id="shipping-title">배송 관리</h1></header>
-      <form id="shipping-search" class="inventory-card">
-        <label>주문 번호 <input name="orderNumber" maxlength="64" /></label>
-        <label>배송 상태
-          <select name="state">
-            <option value="PREPARING">배송 준비</option>
-            <option value="ON_HOLD">출고 보류</option>
-            <option value="SHIPPED">배송 중</option>
-            <option value="DELIVERED">배송 완료</option>
-            <option value="BEFORE_SHIPPING">출고 전</option>
-            <option value="CANCELED">출고 전 취소</option>
-            <option value="ALL">전체</option>
-          </select>
-        </label>
-        <button type="submit">조회</button>
-      </form>
-      <p id="shipping-message" class="mypage-guard" role="status"></p>
-      <button id="shipping-retry" type="button" hidden>다시 조회</button>
-      <a id="shipping-login" href="login.html" hidden>로그인하기</a>
-      <div id="shipping-content"></div>
-    </main>
+  <body>
+    <div class="page">
+      <header class="navbar navbar-expand-md d-print-none">
+        <div class="container-xl gap-3">
+          <a class="navbar-brand pe-0" href="index.html">나나코코아</a>
+          <nav class="d-flex flex-wrap align-items-center gap-3" aria-label="운영 메뉴">
+            <a class="link-secondary" href="inventory.html">재고 관리</a>
+            <a class="fw-semibold link-primary" href="shipping.html" aria-current="page">배송 관리</a>
+            <a class="link-secondary" href="payment-operations.html">결제·환불 운영</a>
+          </nav>
+        </div>
+      </header>
+      <main class="page-wrapper" aria-labelledby="shipping-title">
+        <div class="page-header">
+          <div class="container-xl">
+            <h1 id="shipping-title" class="page-title">배송 관리</h1>
+          </div>
+        </div>
+        <div class="page-body">
+          <div class="container-xl">
+            <section class="card" aria-label="배송 주문 목록">
+              <form id="shipping-search" class="card-body row g-3 align-items-end">
+                <div class="col-12 col-sm-5 col-lg-4">
+                  <label for="shipping-order-number" class="form-label">주문 번호</label>
+                  <input id="shipping-order-number" class="form-control" name="orderNumber" maxlength="64" />
+                </div>
+                <div class="col col-sm-4 col-lg-3">
+                  <label for="shipping-state" class="form-label">배송 상태</label>
+                  <select id="shipping-state" class="form-select" name="state">
+                    <option value="PREPARING">배송 준비</option>
+                    <option value="ON_HOLD">출고 보류</option>
+                    <option value="SHIPPED">배송 중</option>
+                    <option value="DELIVERED">배송 완료</option>
+                    <option value="BEFORE_SHIPPING">출고 전</option>
+                    <option value="CANCELED">출고 전 취소</option>
+                    <option value="ALL">전체</option>
+                  </select>
+                </div>
+                <div class="col-auto">
+                  <button class="btn btn-primary" type="submit">조회</button>
+                </div>
+              </form>
+              <div id="shipping-list-feedback">
+                <div id="shipping-feedback" class="shipping-feedback">
+                  <p id="shipping-message" class="mb-0" role="status"></p>
+                  <button id="shipping-retry" class="btn btn-outline-primary btn-sm" type="button" hidden>다시 조회</button>
+                  <a id="shipping-login" class="btn btn-primary btn-sm" href="login.html" hidden>로그인하기</a>
+                </div>
+              </div>
+              <div id="shipping-content"></div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+    <dialog id="shipping-detail" class="shipping-detail" aria-labelledby="shipping-detail-title">
+      <header class="offcanvas-header border-bottom">
+        <h2 id="shipping-detail-title" class="offcanvas-title h3 mb-0" tabindex="-1">배송 상세</h2>
+        <button id="shipping-close" class="btn-close" type="button" aria-label="배송 상세 닫기" autofocus></button>
+      </header>
+      <div class="offcanvas-body">
+        <div id="shipping-detail-feedback"></div>
+        <div id="shipping-detail-content"></div>
+      </div>
+    </dialog>
+    <script src="tabler-shipping.min.js"></script>
     <script src="script.js"></script>
     <script src="shipping.js"></script>
     <script src="shipping-admin.js"></script>
