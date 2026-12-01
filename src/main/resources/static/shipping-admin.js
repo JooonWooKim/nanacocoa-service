@@ -28,6 +28,7 @@ let shippingPage = 0;
 let currentShippingOrder;
 let shippingFilters = new URLSearchParams(new FormData(shippingSearch));
 let pendingShippingView;
+let pendingShippingSave;
 let shippingListNeedsRefresh = false;
 const shippingRowButtons = new Map();
 
@@ -84,6 +85,7 @@ function focusShippingOrder(orderId) {
 }
 
 async function loadShippingView({ orderId, page = shippingPage, restoreOrderFocus } = {}) {
+  if (pendingShippingSave) return;
   pendingShippingView?.abort();
   const request = new AbortController();
   pendingShippingView = request;
@@ -259,19 +261,18 @@ function renderShippingActions(card, detail) {
     deliveredAt.required = action.value === "IMPORT_DELIVERED";
     deliveredAt.parentElement.hidden = !deliveredAt.required;
     const carrierUnavailable = needsTracking && !detail.carriers.length;
-    submit.disabled = saving || carrierUnavailable;
+    submit.disabled = pendingShippingSave === form || carrierUnavailable;
     submit.textContent = shippingActions[action.value];
     hint.textContent = carrierUnavailable ? "운영 택배사 설정이 필요합니다."
       : action.value === "SHIP" ? "포장한 주문은 출고 등록이 확인된 뒤 택배사에 인계해 주세요." : "";
   }
   let lastPayload;
   let requestKey;
-  let saving = false;
   action.addEventListener("change", updateFields);
   updateFields();
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (saving) return;
+    if (pendingShippingSave) return;
     const payload = {
       action: action.value, revision: detail.revision, reason: reason.value.trim(),
       carrierCode: carrier.required ? carrier.value : null,
@@ -288,10 +289,11 @@ function renderShippingActions(card, detail) {
       requestKey = crypto.randomUUID();
       lastPayload = serialized;
     }
-    saving = true;
+    pendingShippingSave = form;
     shippingListNeedsRefresh = true;
     submit.disabled = true;
     shippingClose.disabled = true;
+    shippingRetry.disabled = true;
     shippingMessage.textContent = "배송 정보를 저장하고 있습니다.";
     try {
       const response = await requestAuth(`${shippingEndpoint}/${encodeURIComponent(detail.order.orderId)}`, {
@@ -300,7 +302,6 @@ function renderShippingActions(card, detail) {
       });
       if (!form.isConnected || !shippingDialog.open) return;
       if (response.status === 401 || response.status === 403) {
-        shippingClose.disabled = false;
         showShippingError(response.status);
         return;
       }
@@ -313,7 +314,6 @@ function renderShippingActions(card, detail) {
       }
       shippingRetry.hidden = true;
       shippingMessage.textContent = "배송 정보를 저장했습니다.";
-      shippingClose.disabled = false;
       renderShippingDetail(body.data);
       shippingDetailTitle.focus();
     } catch (error) {
@@ -322,10 +322,11 @@ function renderShippingActions(card, detail) {
         shippingRetry.hidden = false;
       }
     } finally {
-      saving = false;
-      if (form.isConnected) {
+      if (pendingShippingSave === form) {
+        pendingShippingSave = undefined;
         shippingClose.disabled = false;
-        updateFields();
+        shippingRetry.disabled = false;
+        if (form.isConnected) updateFields();
       }
     }
   });
@@ -360,9 +361,11 @@ shippingDialog.addEventListener("close", () => {
 shippingRetry.addEventListener("click", () => loadShippingView({ orderId: currentShippingOrder }));
 window.addEventListener("pagehide", () => {
   pendingShippingView?.abort();
+  pendingShippingSave = undefined;
   currentShippingOrder = undefined;
   shippingListNeedsRefresh = false;
   shippingClose.disabled = false;
+  shippingRetry.disabled = false;
   shippingDialog.close();
   shippingDetailContent.replaceChildren();
   shippingContent.replaceChildren();
