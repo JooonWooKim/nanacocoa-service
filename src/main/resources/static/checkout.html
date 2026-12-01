@@ -3,9 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>주문하기 | nanacocoa</title>
+    <title>주문 / 결제 | nanacocoa</title>
     <meta name="description" content="nanacocoa 주문 정보 입력 및 주문 생성" />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="checkout.css" />
   </head>
   <body>
     <header class="site-header" aria-label="상단 메뉴">
@@ -91,8 +92,7 @@
 
     <main class="checkout-page" data-checkout-page>
       <header class="checkout-heading">
-        <p>ORDER</p>
-        <h1>주문하기</h1>
+        <h1>주문 / 결제</h1>
         <a href="products.html">상품 목록으로 돌아가기</a>
       </header>
 
@@ -101,144 +101,117 @@
       </div>
 
       <form class="checkout-form" data-checkout-form hidden novalidate>
-        <section class="checkout-card" aria-labelledby="shipping-title">
-          <div class="checkout-card-heading">
-            <div>
-              <p>SHIPPING</p>
-              <h2 id="shipping-title">배송 정보</h2>
-            </div>
-            <span>필수 입력</span>
-          </div>
-
-          <div class="checkout-fields">
-            <label class="checkout-field">
-              <span>수령인 이름</span>
-              <input type="text" name="recipientName" maxlength="100" autocomplete="name" required />
-            </label>
-
-            <label class="checkout-field">
-              <span>전화번호</span>
-              <input type="tel" name="phoneNumber" maxlength="30" autocomplete="tel" placeholder="010-0000-0000" required />
-            </label>
-
-            <div class="checkout-field checkout-field-wide checkout-address-field" role="group" aria-labelledby="shipping-address-label">
-              <span id="shipping-address-label">주소</span>
-              <div class="checkout-address-search-row">
-                <label>
-                  <span class="visually-hidden">우편번호</span>
-                  <input
-                    type="text"
-                    name="shippingPostalCode"
-                    maxlength="5"
-                    pattern="[0-9]{5}"
-                    inputmode="numeric"
-                    autocomplete="shipping postal-code"
-                    placeholder="우편번호"
-                    aria-describedby="shipping-address-status"
-                    data-address-postal-code
-                    required
-                  />
-                </label>
-                <button type="button" data-address-search disabled>주소검색 준비 중</button>
+        <div class="checkout-details">
+          <section class="checkout-section" aria-labelledby="checkout-buyer-title">
+            <h2 id="checkout-buyer-title">주문자 정보</h2>
+            <dl class="checkout-buyer-fields">
+              <div>
+                <dt>주문자 이름</dt>
+                <dd data-checkout-buyer-name></dd>
               </div>
-              <label>
-                <span class="visually-hidden">기본주소</span>
-                <input
-                  type="text"
-                  name="shippingAddress"
-                  maxlength="500"
-                  autocomplete="shipping address-line1"
-                  placeholder="기본주소"
-                  aria-describedby="shipping-address-status"
-                  data-address-basic
-                  required
-                />
-              </label>
-              <label>
-                <span class="visually-hidden">상세주소</span>
-                <input
-                  type="text"
-                  name="shippingAddressDetail"
-                  maxlength="500"
-                  autocomplete="shipping address-line2"
-                  placeholder="상세주소 (선택 입력 가능)"
-                  data-address-detail
-                />
-              </label>
-              <p class="checkout-address-status" id="shipping-address-status" data-address-search-status role="status" aria-live="polite">
-                주소검색을 준비하는 중입니다.
-              </p>
-            </div>
-
-            <label class="checkout-field checkout-field-wide">
-              <span>고객 요청 사항 <small>선택</small></span>
-              <select data-customer-request-preset>
-                <option value="">요청 사항을 선택해 주세요.</option>
-                <option value="문 앞에 놓아주세요.">문 앞에 놓아주세요.</option>
-                <option value="배송 전에 연락해 주세요.">배송 전에 연락해 주세요.</option>
-                <option value="부재 시 경비실에 맡겨주세요.">부재 시 경비실에 맡겨주세요.</option>
-                <option value="custom">직접 입력</option>
-              </select>
-            </label>
-
-            <label class="checkout-field checkout-field-wide" data-customer-request-custom hidden>
-              <span>직접 입력</span>
-              <textarea name="customerRequest" maxlength="500" rows="3" placeholder="요청 사항을 입력해 주세요."></textarea>
-            </label>
-          </div>
-        </section>
-
-        <section class="checkout-card" aria-labelledby="order-product-title">
-          <div class="checkout-card-heading">
-            <div>
-              <p>PRODUCT</p>
-              <h2 id="order-product-title">주문 상품</h2>
-            </div>
-          </div>
-
-          <div class="checkout-product">
-            <img data-checkout-product-image src="IMG_2398.JPG" alt="주문 상품 이미지" />
-            <div class="checkout-product-copy">
-              <strong data-checkout-product-name>상품명</strong>
-              <span data-checkout-unit-price>0원</span>
-              <div class="quantity-control" aria-label="상품 수량 선택">
-                <button type="button" data-quantity-decrease aria-label="수량 줄이기">−</button>
-                <input type="number" name="quantity" min="1" step="1" value="1" inputmode="numeric" aria-label="상품 수량" required />
-                <button type="button" data-quantity-increase aria-label="수량 늘리기">+</button>
+              <div>
+                <dt>이메일</dt>
+                <dd data-checkout-buyer-email></dd>
               </div>
+            </dl>
+          </section>
+
+          <section class="checkout-section" aria-labelledby="shipping-title">
+            <h2 id="shipping-title">배송 정보</h2>
+
+            <div class="checkout-fields">
+              <label class="checkout-field">
+                <span>수령인 이름</span>
+                <input type="text" name="recipientName" maxlength="100" autocomplete="name" required />
+              </label>
+
+              <label class="checkout-field">
+                <span>전화번호</span>
+                <input type="tel" name="phoneNumber" maxlength="30" autocomplete="tel" placeholder="010-0000-0000" required />
+              </label>
+
+              <div class="checkout-field checkout-field-wide checkout-address-field" role="group" aria-labelledby="shipping-address-label">
+                <span id="shipping-address-label">주소</span>
+                <div class="checkout-address-inputs">
+                  <div class="checkout-address-search-row">
+                    <label>
+                      <span class="visually-hidden">우편번호</span>
+                      <input
+                        type="text"
+                        name="shippingPostalCode"
+                        maxlength="5"
+                        pattern="[0-9]{5}"
+                        inputmode="numeric"
+                        autocomplete="shipping postal-code"
+                        placeholder="우편번호"
+                        aria-describedby="shipping-address-status"
+                        data-address-postal-code
+                        required
+                      />
+                    </label>
+                    <button type="button" data-address-search disabled>주소검색 준비 중</button>
+                  </div>
+                  <label>
+                    <span class="visually-hidden">기본주소</span>
+                    <input
+                      type="text"
+                      name="shippingAddress"
+                      maxlength="500"
+                      autocomplete="shipping address-line1"
+                      placeholder="기본주소"
+                      aria-describedby="shipping-address-status"
+                      data-address-basic
+                      required
+                    />
+                  </label>
+                  <label>
+                    <span class="visually-hidden">상세주소</span>
+                    <input
+                      type="text"
+                      name="shippingAddressDetail"
+                      maxlength="500"
+                      autocomplete="shipping address-line2"
+                      placeholder="상세주소 (선택 입력 가능)"
+                      data-address-detail
+                    />
+                  </label>
+                  <p class="checkout-address-status" id="shipping-address-status" data-address-search-status role="status" aria-live="polite">
+                    주소검색을 준비하는 중입니다.
+                  </p>
+                </div>
+              </div>
+
+              <label class="checkout-field checkout-field-wide">
+                <span>배송 요청사항 <small>선택</small></span>
+                <select data-customer-request-preset>
+                  <option value="">요청 사항을 선택해 주세요.</option>
+                  <option value="문 앞에 놓아주세요.">문 앞에 놓아주세요.</option>
+                  <option value="배송 전에 연락해 주세요.">배송 전에 연락해 주세요.</option>
+                  <option value="부재 시 경비실에 맡겨주세요.">부재 시 경비실에 맡겨주세요.</option>
+                  <option value="custom">직접 입력</option>
+                </select>
+              </label>
+
+              <label class="checkout-field checkout-field-wide" data-customer-request-custom hidden>
+                <span>직접 입력</span>
+                <textarea name="customerRequest" maxlength="500" rows="3" placeholder="요청 사항을 입력해 주세요."></textarea>
+              </label>
             </div>
-            <strong class="checkout-line-total" data-checkout-line-total>0원</strong>
-          </div>
-        </section>
+          </section>
 
-        <section class="checkout-card checkout-payment-card" aria-labelledby="payment-method-title">
-          <button
-            class="checkout-card-heading checkout-card-toggle"
-            type="button"
-            aria-expanded="true"
-            aria-controls="payment-method-panel"
-            data-payment-method-toggle
-          >
-            <span>
-              <span class="checkout-card-kicker">PAYMENT</span>
-              <span class="checkout-card-title" id="payment-method-title">결제수단</span>
-            </span>
-            <span class="checkout-payment-chevron" aria-hidden="true"></span>
-          </button>
-
-          <div class="checkout-payment-panel" id="payment-method-panel" data-payment-method-panel>
+          <section class="checkout-section" aria-labelledby="payment-method-title">
+            <h2 id="payment-method-title">결제 방법</h2>
             <fieldset class="checkout-payment-methods">
-              <legend>결제수단 선택</legend>
+              <legend class="visually-hidden">결제수단 선택</legend>
 
               <label class="checkout-payment-option is-selected">
                 <input type="radio" name="paymentMethod" value="TOSSPAY" checked />
-                <span>토스 결제</span>
-                <small>선택됨</small>
+                <span>토스페이</span>
               </label>
 
               <label class="checkout-payment-option is-disabled">
                 <input type="radio" name="paymentMethod" value="KAKAOPAY" disabled />
-                <span>카카오 페이</span>
+                <span>카카오페이</span>
                 <small>준비 중</small>
               </label>
 
@@ -254,36 +227,108 @@
                 <small>준비 중</small>
               </label>
             </fieldset>
-
-            <div class="checkout-payment-terms">
-              <label>
-                <input type="checkbox" data-payment-terms required />
-                <span>토스페이 결제 필수 약관 전체 동의</span>
-              </label>
-              <ul>
-                <li><a href="https://pages.tosspayments.com/terms/user" target="_blank" rel="noopener noreferrer">전자금융거래 이용약관</a></li>
-                <li><a href="https://pages.tosspayments.com/terms/privacy/consent1privacy/consent1" target="_blank" rel="noopener noreferrer">개인정보 수집 및 이용 동의</a></li>
-                <li><a href="https://pages.tosspayments.com/terms/privacy/consent2privacy/consent2" target="_blank" rel="noopener noreferrer">개인정보 제3자 제공 동의</a></li>
-              </ul>
-            </div>
-          </div>
-        </section>
-
-        <section class="checkout-card checkout-total-card" aria-labelledby="order-total-title">
-          <div>
-            <span id="order-total-title">최종 주문 금액</span>
-            <strong data-checkout-total>0원</strong>
-          </div>
-        </section>
-
-        <p class="checkout-message" data-checkout-message role="alert" aria-live="polite"></p>
-
-        <div class="checkout-submit-bar">
-          <p><a href="policies.html">서비스 정책·배송·취소·반품 안내 확인</a></p>
-          <p>주문 정보와 필수 약관을 확인한 후 결제해 주세요. 주문 생성 후 재고는 15분간 확보되며, 승인 결과 확인 중에는 유지됩니다.</p>
-          <button type="submit" data-order-submit>0원 결제하기</button>
+          </section>
         </div>
+
+        <section class="checkout-summary" aria-labelledby="order-product-title">
+          <h2 id="order-product-title">주문 상세내역</h2>
+          <div class="checkout-product">
+            <img data-checkout-product-image alt="주문 상품 이미지" />
+            <div class="checkout-product-copy">
+              <strong data-checkout-product-name>상품명</strong>
+              <span data-checkout-unit-price>0원</span>
+              <div class="quantity-control" aria-label="상품 수량 선택">
+                <button type="button" data-quantity-decrease aria-label="수량 줄이기">−</button>
+                <input type="number" name="quantity" min="1" step="1" value="1" inputmode="numeric" aria-label="상품 수량" required />
+                <button type="button" data-quantity-increase aria-label="수량 늘리기">+</button>
+              </div>
+            </div>
+            <strong class="checkout-line-total" data-checkout-line-total>0원</strong>
+          </div>
+
+          <dl class="checkout-totals">
+            <div>
+              <dt>총 상품 금액</dt>
+              <dd data-checkout-subtotal>0원</dd>
+            </div>
+            <div class="checkout-grand-total">
+              <dt>총 결제 금액</dt>
+              <dd data-checkout-total>0원</dd>
+            </div>
+          </dl>
+
+          <fieldset class="checkout-consents">
+            <legend class="visually-hidden">주문 및 결제 동의</legend>
+            <label class="checkout-consent-all">
+              <input type="checkbox" data-checkout-consent-all />
+              <span>주문 내용을 확인했으며 아래 항목에 모두 동의합니다.</span>
+            </label>
+            <div class="checkout-consent-row">
+              <label><input type="checkbox" data-checkout-required-consent required /> [필수] 개인정보 수집 및 이용 동의</label>
+              <button type="button" data-checkout-terms-open aria-haspopup="dialog" aria-controls="checkout-terms-privacy" aria-label="개인정보 수집 및 이용 동의 보기">보기</button>
+            </div>
+            <div class="checkout-consent-row">
+              <label><input type="checkbox" data-checkout-required-consent required /> [필수] 전자금융거래 이용약관</label>
+              <button type="button" data-checkout-terms-open aria-haspopup="dialog" aria-controls="checkout-terms-finance" aria-label="전자금융거래 이용약관 보기">보기</button>
+            </div>
+            <div class="checkout-consent-row">
+              <label><input type="checkbox" data-checkout-required-consent required /> [필수] 개인정보 제3자 제공 동의</label>
+              <button type="button" data-checkout-terms-open aria-haspopup="dialog" aria-controls="checkout-terms-provision" aria-label="개인정보 제3자 제공 동의 보기">보기</button>
+            </div>
+            <label class="checkout-purchase-consent">
+              <input type="checkbox" data-checkout-required-consent data-checkout-purchase-consent required />
+              <span>[필수] 상품과 결제 정보를 확인했으며 구매에 동의합니다.</span>
+            </label>
+          </fieldset>
+
+          <p class="checkout-message" data-checkout-message role="alert"></p>
+
+          <div class="checkout-submit">
+            <button type="submit" data-order-submit>0원 결제하기</button>
+            <p>주문 생성 후 재고는 15분간 확보되며, 승인 결과 확인 중에는 유지됩니다.</p>
+            <a href="policies.html">서비스 정책·배송·취소·반품 안내</a>
+          </div>
+        </section>
       </form>
+
+      <dialog class="checkout-terms-dialog" id="checkout-terms-privacy" aria-labelledby="checkout-terms-privacy-title">
+        <div class="checkout-terms-inner">
+          <form method="dialog">
+            <button type="submit" class="checkout-terms-close" aria-label="약관 닫기" autofocus>×</button>
+          </form>
+          <h2 id="checkout-terms-privacy-title">[필수] 개인정보 수집 및 이용 동의</h2>
+          <div class="checkout-terms-body" tabindex="0" role="region" aria-label="약관 안내">
+            <p>토스페이먼츠는 결제 처리, 이용자 확인, 결과 안내 등을 위해 주문 및 결제 정보를 수집·이용합니다. 수집 항목과 보유 기간은 결제수단과 처리 목적에 따라 달라집니다.</p>
+            <a href="https://pages.tosspayments.com/terms/privacy/consent1/" target="_blank" rel="noopener noreferrer">토스페이먼츠 공식 원문 보기 (새 창)</a>
+          </div>
+        </div>
+      </dialog>
+
+      <dialog class="checkout-terms-dialog" id="checkout-terms-finance" aria-labelledby="checkout-terms-finance-title">
+        <div class="checkout-terms-inner">
+          <form method="dialog">
+            <button type="submit" class="checkout-terms-close" aria-label="약관 닫기" autofocus>×</button>
+          </form>
+          <h2 id="checkout-terms-finance-title">[필수] 전자금융거래 이용약관</h2>
+          <div class="checkout-terms-body" tabindex="0" role="region" aria-label="약관 안내">
+            <p>토스페이먼츠 전자결제 서비스의 이용 조건을 안내합니다. 거래의 확인과 취소, 오류 정정, 분쟁 처리 절차는 공식 약관에서 확인할 수 있습니다.</p>
+            <a href="https://pages.tosspayments.com/terms/user/" target="_blank" rel="noopener noreferrer">토스페이먼츠 공식 원문 보기 (새 창)</a>
+          </div>
+        </div>
+      </dialog>
+
+      <dialog class="checkout-terms-dialog" id="checkout-terms-provision" aria-labelledby="checkout-terms-provision-title">
+        <div class="checkout-terms-inner">
+          <form method="dialog">
+            <button type="submit" class="checkout-terms-close" aria-label="약관 닫기" autofocus>×</button>
+          </form>
+          <h2 id="checkout-terms-provision-title">[필수] 개인정보 제3자 제공 동의</h2>
+          <div class="checkout-terms-body" tabindex="0" role="region" aria-label="약관 안내">
+            <p>토스페이먼츠는 전자결제 처리에 필요한 정보를 결제수단에 해당하는 제공처에 전달합니다. 제공받는 곳과 항목, 보유 기간은 공식 동의문에서 확인할 수 있습니다.</p>
+            <a href="https://pages.tosspayments.com/terms/privacy/consent2/" target="_blank" rel="noopener noreferrer">토스페이먼츠 공식 원문 보기 (새 창)</a>
+          </div>
+        </div>
+      </dialog>
 
       <section class="checkout-success" data-checkout-result hidden aria-live="polite">
         <p data-payment-result-eyebrow>PAYMENT</p>

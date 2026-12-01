@@ -837,23 +837,34 @@ class NanacocoaServerApplicationTests {
             .andExpect(content().string(org.hamcrest.Matchers.containsString("name=\"image\"")))
             .andExpect(content().string(org.hamcrest.Matchers.containsString("<script src=\"script.js\"></script>")));
 
-        mockMvc.perform(get("/checkout.html"))
+        MvcResult checkoutResult = mockMvc.perform(get("/checkout.html"))
             .andExpect(status().isOk())
             .andExpect(content().string(org.hamcrest.Matchers.containsString("data-checkout-page")))
             .andExpect(content().string(org.hamcrest.Matchers.containsString("data-checkout-form")))
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"checkout.css\"")))
             .andExpect(content().string(org.hamcrest.Matchers.containsString("data-address-postal-code")))
             .andExpect(content().string(org.hamcrest.Matchers.containsString("<button type=\"button\" data-address-search disabled>")))
             .andExpect(content().string(org.hamcrest.Matchers.containsString("data-address-basic")))
             .andExpect(content().string(org.hamcrest.Matchers.containsString("data-address-detail")))
             .andExpect(content().string(org.hamcrest.Matchers.containsString("data-address-search-status")))
-            .andExpect(content().string(org.hamcrest.Matchers.containsString("data-payment-method-toggle")))
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("class=\"checkout-summary\"")))
             .andExpect(content().string(org.hamcrest.Matchers.containsString("value=\"TOSSPAY\" checked")))
             .andExpect(content().string(org.hamcrest.Matchers.containsString("value=\"KAKAOPAY\" disabled")))
             .andExpect(content().string(org.hamcrest.Matchers.containsString("value=\"CARD\" disabled")))
             .andExpect(content().string(org.hamcrest.Matchers.containsString("value=\"NAVERPAY\" disabled")))
-            .andExpect(content().string(org.hamcrest.Matchers.containsString("data-payment-terms required")))
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("data-checkout-required-consent required")))
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("data-checkout-purchase-consent required")))
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"checkout-terms-privacy\"")))
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"checkout-terms-finance\"")))
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"checkout-terms-provision\"")))
             .andExpect(content().string(org.hamcrest.Matchers.containsString("data-checkout-result")))
-            .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("쿠폰"))));
+            .andReturn();
+        assertThat(checkoutResult.getResponse().getContentAsString(StandardCharsets.UTF_8))
+            .doesNotContain("쿠폰", "적립금");
+
+        mockMvc.perform(get("/checkout.css"))
+            .andExpect(status().isOk())
+            .andExpect(content().contentTypeCompatibleWith("text/css"));
 
         MvcResult scriptResult = mockMvc.perform(get("/script.js"))
             .andExpect(status().isOk())

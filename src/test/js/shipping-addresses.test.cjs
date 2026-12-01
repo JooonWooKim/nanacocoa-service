@@ -38,7 +38,7 @@ function harness({book={revision:1,checkoutAccount:'buyer',items:[primary]},requ
     randomUuid:()=> '11111111-1111-4111-8111-111111111111',setupKakaoAddressSearch(){},formatShippingAddress:(p,b,d)=>`[${p}] ${b} ${d}`.trim(),URLSearchParams};
   vm.createContext(c);vm.runInContext(source,c);
   return {c,controls,form,fields,submit,page,nodes,session,calls,windowEvents,book,
-    start:()=>c.window.NanacocoaShippingAddresses.checkout({form,session:{...session},hasSubmission:()=>submitted,isSubmitting:()=>submitting}),
+    start:onPrivateDataCleared=>c.window.NanacocoaShippingAddresses.checkout({form,session:{...session},hasSubmission:()=>submitted,isSubmitting:()=>submitting,onPrivateDataCleared}),
     setSubmitted:v=>submitted=v,setSubmitting:v=>submitting=v,
     panel:()=>form.all().find(x=>x.className==='saved-address-picker')};
 }
@@ -74,6 +74,23 @@ test('existing submission and an order started while GET waits cannot be changed
 test('account switch and pagehide clear private data, with no automatic mutation',async()=>{
  const h=harness();h.start();await tick();h.session.checkoutAccount='other';await h.windowEvents.focus[0]();assert.equal(h.controls.basicAddress.value,'');assert.equal(h.submit.disabled,true);assert.equal(h.calls.length,1);
  const second=harness();second.start();await tick();second.windowEvents.pagehide[0]();assert.equal(second.controls.phoneNumber.value,'');
+});
+test('checkout also clears buyer display and ignores an address response after account invalidation', async () => {
+  let release;
+  let cleared = 0;
+  const h = harness({ request: () => new Promise(resolve => { release = resolve; }) });
+  h.start(() => { cleared++; });
+  await tick();
+  h.session.checkoutAccount = 'other';
+  await h.windowEvents.focus[0]();
+  release(response(h.book));
+  await tick();
+
+  assert.equal(cleared, 1);
+  assert.equal(h.controls.recipientName.value, '');
+  assert.equal(h.controls.basicAddress.value, '');
+  assert.equal(h.submit.disabled, true);
+  assert.match(h.panel().all().find(x => x.role === 'status').textContent, /계정/);
 });
 test('lost registration response refreshes GET and reuses original key/body only on user retry',async()=>{
  let posts=0;const empty={revision:0,checkoutAccount:'buyer',items:[]};
