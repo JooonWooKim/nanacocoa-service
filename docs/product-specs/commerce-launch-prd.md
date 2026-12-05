@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | 상태 | 기술 개발·검증 우선 · 판매자 운영 기준 협의는 후순위 대기(실제 출시 전 필수) |
-| 기준일 | 2026-12-05 확인한 원격 `main` `56bd096aaadcaaad7e7321a5dafd6a3d3b8ff246` · [PR #106](https://github.com/JooonWooKim/nanacocoa-service/pull/106) 병합 |
+| 기준일 | 2026-12-05 확인한 원격 `main` `99251b69575e57f259ae79183556efe5d266ca0d` · [PR #108](https://github.com/JooonWooKim/nanacocoa-service/pull/108) 병합 |
 | 대상 | 구매 회원, 배송·환불 운영자, 출시 승인 담당자 |
 | 배송 운영 UI 기준 | [이슈 #79](https://github.com/JooonWooKim/nanacocoa-service/issues/79) · [PR #81](https://github.com/JooonWooKim/nanacocoa-service/pull/81)로 `main` 반영 (`e377995`) |
 | FAQ UI 기준 | [이슈 #75](https://github.com/JooonWooKim/nanacocoa-service/issues/75) · [PR #76](https://github.com/JooonWooKim/nanacocoa-service/pull/76)로 `main` 반영 (`bcf77f1`) |
@@ -41,7 +41,8 @@
 | STOCK-REVIEW | P0 출시 검증 후속 · 구현 및 기술 검증 완료 · main 반영 | [운영자 재고 점검 목록](inventory-review-prd.md) | [이슈 #93](https://github.com/JooonWooKim/nanacocoa-service/issues/93) · [PR #94](https://github.com/JooonWooKim/nanacocoa-service/pull/94) 병합 · 이름·판매 상태 검색 및 페이지 조회. Java 282개·격리 MySQL 71개·Chrome PASS | 배포 대상 실재고 대조 |
 | STOCK-ADJUSTMENT-HISTORY | P0 출시 검증 후속 · 구현 및 기술 검증 완료 · main 반영 | [운영자 재고 조정 이력](inventory-adjustment-history-prd.md) | [이슈 #103](https://github.com/JooonWooKim/nanacocoa-service/issues/103) · [PR #104](https://github.com/JooonWooKim/nanacocoa-service/pull/104) 병합 · 수동 재고 조정 전후 값과 관리자 조회. Java 289개·격리 MySQL 78개·Chrome PASS | 배포 대상 V21 적용·실재고 대조 |
 | STOCK-CSV-RECONCILE | P0 출시 검증 후속 · 구현 및 기술 검증 완료 · main 반영 | [운영자 실재고 CSV 대조](inventory-csv-reconcile-prd.md) | [이슈 #105](https://github.com/JooonWooKim/nanacocoa-service/issues/105) · [PR #106](https://github.com/JooonWooKim/nanacocoa-service/pull/106) 병합 · 파일과 현재 판매 가능 수량을 읽기 전용으로 대조. Java 292개·격리 MySQL 81개·Chrome 및 GitHub 품질 검사 통과 | 배포 대상의 실재고 대조·등록과 판매 활성화 |
-| STOCK-CSV-ADJUSTMENT | P0 출시 검증 후속 · 로컬 구현 및 기술 검증 완료 · main 반영 대기 | [운영자 실재고 CSV 선택 조정](inventory-csv-adjustment-prd.md) | [이슈 #107](https://github.com/JooonWooKim/nanacocoa-service/issues/107) · `main` `56bd096` 기준 `feature/107` · 차이 행 선택과 확인, 기존 버전 검사와 조정 이력. Java 293개·격리 MySQL 82개·Chrome 통과 | 변경 검토·병합, 배포 대상의 실재고 대조·등록과 판매 활성화 |
+| STOCK-CSV-ADJUSTMENT | P0 출시 검증 후속 · 구현 및 기술 검증 완료 · main 반영 | [운영자 실재고 CSV 선택 조정](inventory-csv-adjustment-prd.md) | [이슈 #107](https://github.com/JooonWooKim/nanacocoa-service/issues/107) · [PR #108](https://github.com/JooonWooKim/nanacocoa-service/pull/108) 병합 · 차이 행 선택과 확인, 기존 버전 검사와 조정 이력. Java 293개·격리 MySQL 82개·Chrome 및 GitHub 품질 검사 통과 | 배포 대상의 실재고 대조·등록과 판매 활성화 |
+| STOCK-SALE-ACTIVATION | P0 출시 검증 후속 · 로컬 구현 및 기술 검증 완료 · main 반영 대기 | [운영자 판매 활성화 대상 점검 및 선택 적용](inventory-sale-activation-prd.md) | [이슈 #109](https://github.com/JooonWooKim/nanacocoa-service/issues/109) · `main` `99251b6` 기준 `feature/109` · 판매 중지·양수 재고 상품 후보 조회와 선택 전환, 버전 검사 및 조정 이력. Java 296개·격리 MySQL 85개·Chrome 통과 | 변경 검토·병합, 배포 대상 V21 적용·실재고 대조와 등록·판매 승인 및 활성화 |
 | ORDER | P0 출시 검증 | 내 주문 목록·상세 조회 | PR #11 병합. [본인 주문 목록·상세](order-history-prd.md) 구현 및 배송 조회 연결 | RETURN 상태·소유권·재로그인·기존 주문 기술 회귀 완료. 배포 대상 인수 별도 |
 | SHIP | P0 출시 검증 | 배송 관리 | 배송 구현 커밋 `125e46e`와 [Tabler 운영 UI](shipping-admin-ui-prd.md) [PR #81](https://github.com/JooonWooKim/nanacocoa-service/pull/81)가 main에 병합 | 기존 V6·SEC·RETURN 회귀와 UI 브라우저·배송 집중 테스트 PASS. 운영 택배사 설정·실데이터 대조·배포 인수 |
 | SHIP-CSV-CHECK | P0 배송 운영 후속 · 구현 및 기술 검증 완료 · main 반영 | [출고 송장 CSV 사전검사](shipping-csv-check-prd.md) | [이슈 #97](https://github.com/JooonWooKim/nanacocoa-service/issues/97) · [PR #98](https://github.com/JooonWooKim/nanacocoa-service/pull/98) 병합 · 기존 출고 기준에 따른 행별 검증과 상세 연결. Java 284개·격리 MySQL 73개·Chrome PASS | 배포 대상 택배사 설정·실제 송장 파일 확인 |
@@ -69,7 +70,8 @@
 7. 판매자와 협의할 수 있게 되면 아래 후순위 운영 작업을 재개한다. 확정한 조건을 문서·서버 설정과 대조하고 실제 데이터 등록, 전체 인스턴스 배포·최종 운영 검증을 거쳐 출시한다. 승인·설정 전에는 신규 가입·RETURN 신규 신청/처리·실거래를 활성화하지 않는다.
 8. [이슈 #85](https://github.com/JooonWooKim/nanacocoa-service/issues/85)의 FAQ 초안 편집과 미리보기는 [PR #86](https://github.com/JooonWooKim/nanacocoa-service/pull/86)로 main에 반영됐다. 검토용 파일을 내보낼 수 있고, 공개 FAQ는 검토 후 배포한 카탈로그를 계속 사용한다. 운영 인수는 남아 있다.
 9. [이슈 #105](https://github.com/JooonWooKim/nanacocoa-service/issues/105)의 실재고 CSV 대조가 [PR #106](https://github.com/JooonWooKim/nanacocoa-service/pull/106)으로 `main`에 반영됐다. 재고 화면에서 조회 시점의 판매 가능 수량과 차이를 확인한 뒤 기존 상품별 등록을 진행한다. 배포 대상의 V21 적용·실재고 대조·등록·판매 활성화는 남아 있다.
-10. [이슈 #107](https://github.com/JooonWooKim/nanacocoa-service/issues/107)의 실재고 CSV 선택 조정을 `feature/107`에 구현하고 기술 검증을 마쳤다. 대조 후 운영자가 고른 행을 기존 재고 저장과 조정 이력에 연결하며 충돌과 응답 유실을 행별로 확인할 수 있다. `main` 병합과 배포 대상 인수는 남아 있다.
+10. [이슈 #107](https://github.com/JooonWooKim/nanacocoa-service/issues/107)의 실재고 CSV 선택 조정이 [PR #108](https://github.com/JooonWooKim/nanacocoa-service/pull/108)으로 `main`에 반영됐다. 대조 후 운영자가 고른 행을 기존 재고 저장과 조정 이력에 연결하며 충돌과 응답 유실을 행별로 확인할 수 있다. 배포 대상의 V21 적용·실재고 대조·등록·판매 활성화는 남아 있다.
+11. [이슈 #109](https://github.com/JooonWooKim/nanacocoa-service/issues/109)의 판매 활성화 대상 조회와 선택 전환을 `feature/109`에 구현하고 기술 검증을 마쳤다. 운영자가 실재고를 등록하고 판매 승인을 확인한 상품을 골라 전환한다. `main` 병합과 배포 대상의 실제 판매 활성화는 남아 있다.
 
 [이슈 #89](https://github.com/JooonWooKim/nanacocoa-service/issues/89)의 결제·환불 현황 요약을 `feature/89`에서 구현·검증했다. 기존 개별 복구 화면에서 전체 미확정 건수, 최장 지연과 대상 목록을 확인할 수 있다. [PR #90](https://github.com/JooonWooKim/nanacocoa-service/pull/90)으로 `main`에 반영했다. 배포 대상 환경에서 현황 표시와 조회 성능 확인이 남아 있다.
 

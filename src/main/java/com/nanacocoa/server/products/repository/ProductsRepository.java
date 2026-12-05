@@ -31,6 +31,12 @@ public interface ProductsRepository extends JpaRepository<Products, Long> {
         """)
     Page<Products> searchInventory(@Param("term") String term, @Param("availability") String availability, Pageable page);
 
+    @Query("select p from Products p where " + NAME_FILTER + """
+        and p.saleStatus = com.nanacocoa.server.products.entity.SaleStatus.STOPPED and p.stockQuantity > 0
+        order by p.createdAt desc, p.id desc
+        """)
+    Page<Products> findActivationCandidates(@Param("term") String term, Pageable page);
+
     @Query("select count(p) from Products p" + SEARCH_FILTER)
     long countSearch(@Param("term") String term, @Param("category") Long category);
 

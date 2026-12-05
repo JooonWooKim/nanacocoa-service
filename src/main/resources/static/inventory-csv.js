@@ -11,32 +11,11 @@ const inventoryCsvReasons = {
   INVALID_STOCK_QUANTITY: "판매 가능 수량 확인",
 };
 
-const inventoryCsvSaveLabels = {
-  SUCCESS: "저장 완료",
-  CONFLICT: "재고 변경 충돌",
-  FAILED: "저장 실패",
-  UNKNOWN: "결과 미확인",
-  UNSENT: "미전송",
-};
-
-async function saveInventoryCsvRow(row, signal) {
-  try {
-    const response = await requestAuth(`/api/products/${encodeURIComponent(row.productId)}/inventory`, {
-      method: "PUT", signal, body: JSON.stringify({
-        stockQuantity: Number(row.stockQuantity), saleStatus: row.saleStatus, expectedVersion: row.stockVersion,
-      }),
-    });
-    if (response.status === 401 || response.status === 403) return "DENIED";
-    if (response.status === 409) return "CONFLICT";
-    if (response.status === 400 || response.status === 404) return "FAILED";
-    if (response.ok) {
-      const {data} = await readJson(response);
-      if (data?.stockQuantity === Number(row.stockQuantity)) return "SUCCESS";
-    }
-  } catch (error) {
-    if (error.code === "CSRF_INVALID" || error.code === "CSRF_UNAVAILABLE") return "TOKEN_REJECTED";
-  }
-  return "UNKNOWN";
+function saveInventoryCsvRow(row, signal) {
+  const stockQuantity = Number(row.stockQuantity);
+  return requestInventoryChange(`/api/products/${encodeURIComponent(row.productId)}/inventory`, {
+    method: "PUT", signal, body: JSON.stringify({stockQuantity, saleStatus: row.saleStatus, expectedVersion: row.stockVersion}),
+  }, data => data?.stockQuantity === stockQuantity);
 }
 
 function parseInventoryCsv(text) {
@@ -128,29 +107,17 @@ function initInventoryCsv(section, handleDenial, refreshInventory) {
     saveMessage.hidden = false;
     saveMessage.textContent = `선택한 ${entries.length}건을 저장하고 있습니다.`;
     saveMessage.focus();
-    const counts = {SUCCESS: 0, CONFLICT: 0, FAILED: 0, UNKNOWN: 0, UNSENT: entries.length};
-    let tokenRejected = false;
-    for (const entry of entries) entry.outcome.textContent = inventoryCsvSaveLabels.UNSENT;
-    for (const entry of entries) {
-      entry.outcome.textContent = "저장 중";
-      const result = await saveInventoryCsvRow(entry.row, request.signal);
-      if (request.signal.aborted) return;
-      if (result === "DENIED") {
-        handleDenial({status: 403});
-        return;
-      }
-      tokenRejected = result === "TOKEN_REJECTED";
-      const outcome = tokenRejected ? "FAILED" : result;
-      entry.outcome.textContent = inventoryCsvSaveLabels[outcome];
-      counts[outcome]++;
-      counts.UNSENT--;
-      if (outcome === "UNKNOWN" || tokenRejected) break;
+    const result = await applyInventoryChanges(entries, request.signal, saveInventoryCsvRow);
+    if (!result || request.signal.aborted) return;
+    if (result.denied) {
+      handleDenial({status: 403});
+      return;
     }
-    const summary = Object.entries(inventoryCsvSaveLabels).map(([status, label]) => `${label} ${counts[status]}건`).join(" · ");
+    const {counts, tokenRejected} = result;
     const guidance = counts.UNKNOWN ? " 조정 이력과 최신 재고로 반영 여부를 확인해 주세요."
       : tokenRejected ? " 보안 토큰 확인에 실패했습니다. 다시 대조해 주세요."
       : counts.CONFLICT || counts.FAILED ? " 최신 재고와 다시 대조해 주세요." : "";
-    saveMessage.textContent = `${summary}.${guidance}`;
+    saveMessage.textContent = `${inventoryChangeSummary(counts)}.${guidance}`;
     saving = undefined;
     updateControls();
     if (counts.SUCCESS || counts.UNKNOWN) void refreshInventory();

@@ -1,6 +1,7 @@
 package com.nanacocoa.server.products.controller;
 
 import org.springframework.web.bind.annotation.PutMapping;
+import com.nanacocoa.server.products.dto.reqeust.ActivateInventorySaleRequest;
 import com.nanacocoa.server.products.dto.reqeust.InventoryCsvReconcileRequest;
 import com.nanacocoa.server.products.dto.reqeust.UpdateInventoryRequest;
 import com.nanacocoa.server.common.response.SuccessMessage;
@@ -9,6 +10,7 @@ import com.nanacocoa.server.products.dto.reqeust.RegisterProductsRequest;
 import com.nanacocoa.server.products.dto.response.ProductsResponse;
 import com.nanacocoa.server.products.dto.response.InventoryResponse;
 import com.nanacocoa.server.products.dto.response.InventoryAdjustmentResponse;
+import com.nanacocoa.server.products.dto.response.InventoryActivationCandidate;
 import com.nanacocoa.server.products.dto.response.InventoryCsvReconcileResponse;
 import com.nanacocoa.server.products.service.ProductsService;
 import jakarta.validation.Valid;
@@ -61,6 +63,13 @@ public class ProductsController {
 		return ResponseEntity.ok(new SuccessMessage<>("재고변경성공", productsService.updateInventory(productId, request, userDetails)));
 	}
 
+	@PostMapping(value = "/{productId}/inventory/activate", consumes = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<SuccessMessage<InventoryResponse>> activateInventorySale(@PathVariable Long productId,
+			@Valid @RequestBody ActivateInventorySaleRequest request, @AuthenticationPrincipal UserDetailsImpl userDetails) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new SuccessMessage<>("판매활성화성공",
+			productsService.activateInventorySale(productId, request.expectedVersion(), userDetails)));
+	}
+
 	@GetMapping("/{productId}/inventory/history")
 	public ResponseEntity<SuccessMessage<InventoryAdjustmentResponse.HistoryPage>> inventoryHistory(
 			@PathVariable Long productId, @RequestParam(defaultValue = "0") int page,
@@ -84,6 +93,14 @@ public class ProductsController {
 			@AuthenticationPrincipal UserDetailsImpl userDetails) {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new SuccessMessage<>("재고검색성공",
 			productsService.searchInventory(q, availability, page, size, userDetails)));
+	}
+
+	@GetMapping("/inventory/activation-candidates")
+	public ResponseEntity<SuccessMessage<InventoryActivationCandidate.CandidatePage>> inventoryActivationCandidates(
+			@RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "24") int size, @AuthenticationPrincipal UserDetailsImpl userDetails) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new SuccessMessage<>("판매활성화대상조회성공",
+			productsService.inventoryActivationCandidates(q, page, size, userDetails)));
 	}
 
 	@PostMapping(value = "/inventory/csv-reconcile", consumes = MediaType.APPLICATION_JSON_VALUE)
