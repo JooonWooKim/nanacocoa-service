@@ -4,7 +4,7 @@
 
 `stockQuantity`는 새 주문이 확보할 수 있는 수량이고 `reservedQuantity`는 이미 주문이 확보한 수량입니다. 관리자는 `/inventory.html`에서 판매 가능 수량을 조정하고 `ON_SALE`/`STOPPED`를 선택합니다. `ON_SALE`이면서 판매 가능 수량이 0이면 공개 API의 `availability`는 `SOLD_OUT`입니다. 예약 수량은 관리자 조정으로 덮어쓰지 않습니다.
 
-공개 상품 목록·상세 응답은 `availability`만 노출하고 재고 수량·예약 수량·버전은 포함하지 않습니다. 관리자 화면은 DB 관리자 권한을 확인하는 `GET /api/products/inventory`를 사용합니다. 구매 수량의 재고 검증은 서버 주문 생성 시 수행합니다.
+공개 상품 목록·상세 응답은 `availability`만 노출하고 재고 수량·예약 수량·버전은 포함하지 않습니다. 관리자 화면은 DB 관리자 권한을 확인하는 `GET /api/products/inventory/search`로 상품명과 판매 상태를 검색합니다. 상태를 고르고 검색하면 첫 페이지를 조회합니다. 전체 목록 API `GET /api/products/inventory`도 기존 호출부에 제공됩니다. 구매 수량의 재고 검증은 서버 주문 생성 시 수행합니다.
 
 재고 저장은 `PUT /api/products/{productId}/inventory`로 `stockQuantity`, `saleStatus`, `expectedVersion`을 보냅니다. 서버는 현재 DB의 관리자 권한과 상품 행 잠금을 확인하고 기대 버전이 다르면 `PRODUCTS_07` / HTTP 409로 거부합니다. 새로고침해 최신 재고를 확인한 뒤 재입력합니다. 신규 상품은 0개·판매 중지로 생성됩니다.
 

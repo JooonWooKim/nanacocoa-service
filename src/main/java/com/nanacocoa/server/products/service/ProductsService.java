@@ -16,16 +16,21 @@ import com.nanacocoa.server.products.storage.ProductImageStorage;
 import com.nanacocoa.server.products.storage.ProductImageValidator;
 import com.nanacocoa.server.products.storage.StoredProductImage;
 import lombok.AllArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 import static com.nanacocoa.server.common.exception.ErrorCode.ALREADY_EXIST_PRODUCTS;
 import static com.nanacocoa.server.common.exception.ErrorCode.AUTHENTICATION_REQUIRED;
+import static com.nanacocoa.server.common.exception.ErrorCode.INVALID_REQUEST;
 import static com.nanacocoa.server.common.exception.ErrorCode.NOT_FOUND_PRODUCTS;
 
 @Service
@@ -69,9 +74,7 @@ public class ProductsService {
 	@Transactional
 	public InventoryResponse updateInventory(Long productId,
 			UpdateInventoryRequest request, UserDetailsImpl userDetails) {
-		if (userDetails == null) throw new NanacocoaException(AUTHENTICATION_REQUIRED);
-		memberRepository.findByEmail(userDetails.getUsername())
-			.orElseThrow(() -> new NanacocoaException(AUTHENTICATION_REQUIRED)).checkAdmin();
+		requireInventoryAdmin(userDetails);
 		Products product = productsRepository.findByIdForUpdate(productId)
 			.orElseThrow(() -> new NanacocoaException(NOT_FOUND_PRODUCTS));
 		long previousStock = product.getStockQuantity();
@@ -83,11 +86,30 @@ public class ProductsService {
 
 	@Transactional(readOnly = true)
 	public List<InventoryResponse> getInventory(UserDetailsImpl userDetails) {
+		requireInventoryAdmin(userDetails);
+		return productsRepository.findAllByOrderByCreatedAtDescIdDesc().stream()
+			.map(InventoryResponse::from).toList();
+	}
+
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public InventoryResponse.InventoryPage searchInventory(String query, String availability, int page, int size,
+			UserDetailsImpl userDetails) {
+		requireInventoryAdmin(userDetails);
+		String term = query.strip().toLowerCase(Locale.ROOT);
+		if (term.length() > 255 || size < 1 || size > 100 || page < 0 || (long) page * size > Integer.MAX_VALUE
+				|| availability != null && !Set.of("ON_SALE", "SOLD_OUT", "STOPPED").contains(availability)) {
+			throw new NanacocoaException(INVALID_REQUEST);
+		}
+		var result = productsRepository.searchInventory(term, availability, PageRequest.of(page, size))
+			.map(InventoryResponse::from);
+		return new InventoryResponse.InventoryPage(result.getContent(), page, size,
+			result.getTotalElements(), result.getTotalPages());
+	}
+
+	private void requireInventoryAdmin(UserDetailsImpl userDetails) {
 		if (userDetails == null) throw new NanacocoaException(AUTHENTICATION_REQUIRED);
 		memberRepository.findByEmail(userDetails.getUsername())
 			.orElseThrow(() -> new NanacocoaException(AUTHENTICATION_REQUIRED)).checkAdmin();
-		return productsRepository.findAllByOrderByCreatedAtDescIdDesc().stream()
-			.map(InventoryResponse::from).toList();
 	}
 
 	private void validateRegistration(RegisterProductsRequest request, UserDetailsImpl userDetails) {
