@@ -154,6 +154,8 @@ function renderOrderReturns(parent, order) {
     });
   }
 }
+const returnWorkStages = {REVIEW: "접수 검토", COLLECTION: "반품 회수", INSPECTION: "검수"};
+
 function returnOperationsLocation(params) {
   const state = new URLSearchParams();
   const page = params.get("page") || "0";
@@ -167,10 +169,12 @@ function returnOperationsLocation(params) {
   const orderId = params.get("orderId");
   if (orderId) { if (orderId.length > 64 || !orderId.trim()) return null; state.set("orderId", orderId); }
   for (const [key, allowed] of [["type", ["CANCELLATION", "RETURN"]],
-      ["status", ["REQUESTED", "APPROVED", "REJECTED", "COLLECTING", "RECEIVED", "INSPECTED"]]]) {
+      ["status", ["REQUESTED", "APPROVED", "REJECTED", "COLLECTING", "RECEIVED", "INSPECTED"]],
+      ["stage", Object.keys(returnWorkStages)]]) {
     const value = params.get(key);
     if (value) { if (!allowed.includes(value)) return null; state.set(key, value); }
   }
+  if (state.has("stage") && ["orderId", "type", "status"].some(key => state.has(key))) return null;
   return state;
 }
 async function initReturnOperations() {
@@ -181,22 +185,62 @@ async function initReturnOperations() {
   const message = root.querySelector("[data-return-message]");
   const retry = root.querySelector("[data-return-retry]");
   const login = root.querySelector("[data-return-login]");
+  const queue = root.querySelector("[data-return-queue]");
+  const stages = root.querySelector("[data-return-work-stages]");
   let state = returnOperationsLocation(new URLSearchParams(location.search));
   let read, busy = false;
   const endpoint = "/api/admin/return-requests";
+
+  function renderWorkStages(counts) {
+    queue.hidden = false;
+    if (!counts) {
+      stages.textContent = "대기 건수를 불러오지 못했습니다. 최신 상태를 다시 조회해 주세요.";
+      return;
+    }
+    for (const [stage, label] of Object.entries(returnWorkStages)) {
+      const button = returnButton(stages, `${label} ${counts[stage]}건`, () => {
+        state = new URLSearchParams({stage, page: "0"});
+        load();
+      });
+      button.setAttribute("aria-pressed", String(state.get("stage") === stage));
+    }
+  }
+
+  function renderWorkItem(row) {
+    const card = returnNode(content, "article"); card.className = "mypage-card";
+    returnNode(card, "h3", returnLabels[row.type]);
+    returnFields(card, [["신청 번호", String(row.id)], ["주문 번호", row.orderId],
+      ["신청 상태", returnLabels[row.status]], ["접수 시각", row.createdAt?.replace("T", " ")]]);
+    returnButton(card, "상세·처리", () => { state.set("id", row.id); load(); });
+  }
+
   async function load() {
     if (busy || !state) { if (!state) message.textContent = "조회 주소를 확인해주세요."; return; }
     read?.abort(); read = new AbortController(); const request = read;
-    content.replaceChildren(); login.hidden = true; message.textContent = "신청을 조회하고 있습니다.";
+    content.replaceChildren(); stages.replaceChildren(); queue.hidden = true;
+    login.hidden = true; message.textContent = "신청을 조회하고 있습니다.";
     history.replaceState(null, "", `returns.html?${state}`);
     login.href = `login.html?return=returns&${state}`;
     for (const name of ["orderId", "type", "status"]) search.elements[name].value = state.get(name) || "";
     try {
-      const response = await requestAuth(state.has("id") ? `${endpoint}/${state.get("id")}` : `${endpoint}?${state}`,
-        { cache: "no-store", signal: request.signal });
-      const body = await readJson(response);
+      const isDetail = state.has("id");
+      const isWorkQueue = state.has("stage") && !isDetail;
+      const url = isDetail ? `${endpoint}/${state.get("id")}`
+        : isWorkQueue ? `${endpoint}/work-queue?${state}` : `${endpoint}?${state}`;
+      const options = { cache: "no-store", signal: request.signal };
+      const [response, overview] = await Promise.all([
+        requestAuth(url, options),
+        !isDetail && !isWorkQueue ? requestAuth(`${endpoint}/work-queue`, options).catch(() => null) : null,
+      ]);
+      const [body, overviewBody] = await Promise.all([readJson(response), overview ? readJson(overview) : null]);
       if (request.signal.aborted) return;
-      if (!response.ok) { message.textContent = returnError(response.status, body.code); login.hidden = response.status !== 401; return; }
+      const denial = overview?.status === 401 || overview?.status === 403;
+      if (!response.ok || denial) {
+        const failure = denial ? overview : response;
+        message.textContent = returnError(failure.status, (denial ? overviewBody : body).code);
+        login.hidden = failure.status !== 401;
+        return;
+      }
       message.textContent = "";
       if (state.has("id")) {
         const row = body.data;
@@ -224,10 +268,14 @@ async function initReturnOperations() {
         });
       } else {
         const data = body.data;
+        renderWorkStages(isWorkQueue ? data.counts : overview?.ok ? overviewBody?.data?.counts : null);
         if (!data.items.length) message.textContent = "조회 조건에 맞는 신청이 없습니다.";
         for (const row of data.items) {
-          const card = renderReturnDetail(content, row, true);
-          returnButton(card, "상세·처리", () => { state.set("id", row.id); load(); });
+          if (isWorkQueue) renderWorkItem(row);
+          else {
+            const card = renderReturnDetail(content, row, true);
+            returnButton(card, "상세·처리", () => { state.set("id", row.id); load(); });
+          }
         }
         if (data.page > 0) returnButton(content, "이전 페이지", () => { state.set("page", data.page - 1); load(); });
         if (data.hasNext) returnButton(content, "다음 페이지", () => { state.set("page", data.page + 1); load(); });
@@ -243,7 +291,9 @@ async function initReturnOperations() {
     load();
   });
   retry.addEventListener("click", load);
-  window.addEventListener("pagehide", () => { read?.abort(); content.replaceChildren(); });
+  window.addEventListener("pagehide", () => {
+    read?.abort(); content.replaceChildren(); stages.replaceChildren(); queue.hidden = true;
+  });
   window.addEventListener("pageshow", e => { if (e.persisted) load(); });
   load();
 }

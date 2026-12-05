@@ -103,6 +103,20 @@ public class ReturnRequestService {
             return new ReturnResponse.Page(result.stream().map(r -> detail(r, true)).toList(), page, result.hasNext());
         } catch (IllegalArgumentException e) { throw new NanacocoaException(INVALID_REQUEST); }
     }
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ReturnResponse.WorkQueue workQueue(String stage, int page, UserDetailsImpl user) {
+        member(user, true);
+        var counts = new LinkedHashMap<String, Long>();
+        for (String key : List.of("REVIEW", "COLLECTION", "INSPECTION")) counts.put(key, 0L);
+        if (page < 0 || page > Integer.MAX_VALUE / 20 || stage != null && !counts.containsKey(stage)) invalid();
+        for (var count : requests.countWorkByStage()) counts.put(count.getStage(), count.getTotal());
+        if (stage == null) return new ReturnResponse.WorkQueue(counts, List.of(), 0, false);
+        var items = requests.findWork(stage, PageRequest.of(page, 20));
+        return new ReturnResponse.WorkQueue(counts, items.stream().map(item -> new ReturnResponse.WorkItem(
+            item.getId(), item.getOrderId(), item.getType(), item.getStatus(), item.getCreatedAt())).toList(),
+            page, items.hasNext());
+    }
+
     public ReturnResponse.Detail get(long id, UserDetailsImpl user) {
         member(user, true); return detail(request(id), true);
     }
