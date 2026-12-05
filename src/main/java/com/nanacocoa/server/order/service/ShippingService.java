@@ -19,6 +19,7 @@ import com.nanacocoa.server.order.entity.ShipmentEvent;
 import com.nanacocoa.server.order.entity.ShippingStatus;
 import com.nanacocoa.server.order.entity.ShipmentEvent.Action;
 import com.nanacocoa.server.order.repository.OrderRepository;
+import com.nanacocoa.server.order.repository.OrderRepository.CsvShippingSummary;
 import com.nanacocoa.server.order.repository.OrderRepository.ShippingSummary;
 import com.nanacocoa.server.order.repository.ShipmentEventRepository;
 import com.nanacocoa.server.order.repository.ShipmentRepository;
@@ -89,14 +90,15 @@ public class ShippingService {
         }
         var byOrder = rows.stream().map(ShippingCsvCheckRequest.Row::orderId).filter(this::validOrderNumber)
                 .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
-        Map<String, ShippingSummary> summaries = byOrder.isEmpty() ? Map.of()
+        Map<String, CsvShippingSummary> summaries = byOrder.isEmpty() ? Map.of()
                 : orders.findShippingSummaries(List.copyOf(byOrder.keySet())).stream()
                     .collect(Collectors.toMap(ShippingSummary::getOrderId, Function.identity()));
         var results = rows.stream().map(row -> {
             String orderId = row.orderId();
-            ShippingSummary summary = validOrderNumber(orderId) ? summaries.get(orderId) : null;
+            CsvShippingSummary summary = validOrderNumber(orderId) ? summaries.get(orderId) : null;
             CsvStatus status = csvStatus(row, byOrder, summary);
-            return new ShippingResponse.CsvRow(row.rowNumber(), summary == null ? null : summary.getOrderId(), status);
+            Long revision = status == CsvStatus.PASSED ? summary.getShipmentRevision() : null;
+            return new ShippingResponse.CsvRow(row.rowNumber(), summary == null ? null : summary.getOrderId(), status, revision);
         }).toList();
         long passed = results.stream().filter(row -> row.status() == CsvStatus.PASSED).count();
         return new ShippingResponse.CsvCheck(results, passed, results.size() - passed);

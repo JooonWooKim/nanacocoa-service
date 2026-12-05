@@ -369,7 +369,10 @@ shippingDialog.addEventListener("close", () => {
   }
 });
 shippingRetry.addEventListener("click", () => loadShippingView({ orderId: currentShippingOrder }));
-const clearShippingCsv = initShippingCsv(openShippingOrder, showShippingError);
+const clearShippingCsv = initShippingCsv(openShippingOrder, showShippingError, () => {
+  if (shippingDialog.open) shippingListNeedsRefresh = true;
+  else void loadShippingView();
+});
 window.addEventListener("pagehide", () => {
   clearShippingCsv();
   shippingDetailOpener = undefined;

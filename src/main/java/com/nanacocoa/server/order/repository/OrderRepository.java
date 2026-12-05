@@ -57,7 +57,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
                 when failed.id is not null then 'FAILED'
                 else 'UNPAID' end as paymentStatus,
         """ + SHIPPING_STATE + """
-            as shippingStatus
+            as shippingStatus, coalesce(s.revision, 0L) as shipmentRevision
         from PurchaseOrder o
         left join Shipment s on s.order = o
         left join ReturnRequest returnHold on returnHold.order = o and returnHold.activeOrderId is not null
@@ -74,7 +74,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     String SHIPPING_SELECT = SHIPPING_BASE + " where (:orderNumber is null or o.orderId = :orderNumber)";
 
     @Query(SHIPPING_BASE + " where o.orderId in :orderIds")
-    List<ShippingSummary> findShippingSummaries(@Param("orderIds") List<String> orderIds);
+    List<CsvShippingSummary> findShippingSummaries(@Param("orderIds") List<String> orderIds);
 
     @Query(SHIPPING_SELECT + " and (:state = 'ALL' or (" + SHIPPING_STATE + ") = :state) order by o.createdAt asc, o.id asc")
     Slice<ShippingSummary> findShippingOrders(@Param("orderNumber") String orderNumber,
@@ -82,6 +82,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     @Query(SHIPPING_SELECT)
     Optional<ShippingSummary> findShippingSummary(@Param("orderNumber") String orderNumber);
+
+    interface CsvShippingSummary extends ShippingSummary {
+        long getShipmentRevision();
+    }
 
     interface ShippingSummary {
         String getOrderId();

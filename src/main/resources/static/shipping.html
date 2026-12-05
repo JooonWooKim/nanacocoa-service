@@ -42,6 +42,16 @@
               </form>
               <p id="shipping-csv-message" class="px-3 mb-2" role="status"></p>
               <div id="shipping-csv-results"></div>
+              <form id="shipping-csv-dispatch" class="card-footer row g-2 align-items-end" hidden>
+                <div class="col-12 col-sm">
+                  <label for="shipping-csv-reason" class="form-label">선택 출고 사유</label>
+                  <input id="shipping-csv-reason" class="form-control" maxlength="500" required />
+                </div>
+                <div class="col-auto">
+                  <button id="shipping-csv-register" class="btn btn-primary" type="submit" disabled>선택 출고 등록</button>
+                </div>
+              </form>
+              <p id="shipping-csv-dispatch-message" class="px-3 mb-2" role="status" hidden></p>
             </section>
             <section class="card" aria-label="배송 주문 목록">
               <form id="shipping-search" class="card-body row g-3 align-items-end">

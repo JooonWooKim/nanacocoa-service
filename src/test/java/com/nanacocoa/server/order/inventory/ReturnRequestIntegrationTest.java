@@ -240,6 +240,40 @@ class ReturnRequestIntegrationTest {
         verifyNoInteractions(provider);
     }
 
+    @Test void csvDispatchUsesPreviewRevisionAndCanReplayWithoutDuplicateShipmentEvents() {
+        var accepted = paid();
+        var blocked = paid();
+        var legacy = paid();
+        String acceptedId = accepted.order().getOrderId();
+        String blockedId = blocked.order().getOrderId();
+        String legacyId = legacy.order().getOrderId();
+        jdbc.update("update orders set legacy_shipping_review=true where order_id=?", legacyId);
+        var verified = shipping.change(legacyId, new ShippingChangeRequest(ShipmentEvent.Action.VERIFY_UNSHIPPED,
+            UUID.randomUUID(), 0L, null, null, "미출고 확인", null, null), admin);
+        var preview = shipping.checkCsv(new ShippingCsvCheckRequest(List.of(
+            new ShippingCsvCheckRequest.Row(2, acceptedId, "test", "0012345678"),
+            new ShippingCsvCheckRequest.Row(3, blockedId, "test", "0012345679"),
+            new ShippingCsvCheckRequest.Row(4, legacyId, "test", "0012345680"))), admin);
+        assertThat(preview.rows()).extracting(ShippingResponse.CsvRow::revision)
+            .containsExactly(0L, 0L, verified.revision());
+        assertThat(verified.revision()).isPositive();
+
+        submit(blocked, ReturnRequest.Type.CANCELLATION);
+        var held = new ShippingChangeRequest(ShipmentEvent.Action.SHIP, UUID.randomUUID(),
+            preview.rows().get(1).revision(), "test", "0012345679", "선택 출고", null, null);
+        assertThatThrownBy(() -> shipping.change(blockedId, held, admin))
+            .isInstanceOfSatisfying(NanacocoaException.class, error -> assertThat(error.getErrorCode()).isEqualTo(SHIPPING_CONFLICT));
+        assertThat(shipping.get(blockedId, admin).history()).isEmpty();
+
+        var outgoing = new ShippingChangeRequest(ShipmentEvent.Action.SHIP, UUID.randomUUID(),
+            preview.rows().get(0).revision(), "test", "0012345678", "선택 출고", null, null);
+        assertThat(shipping.change(acceptedId, outgoing, admin).tracking().trackingNumber()).isEqualTo("0012345678");
+        var replay = shipping.change(acceptedId, outgoing, admin);
+        assertThat(replay.history()).hasSize(1);
+        assertThat(replay.tracking().status()).isEqualTo(ShippingStatus.SHIPPED);
+        verifyNoInteractions(provider);
+    }
+
     @Test void policyDisabledBlocksNewRequestsAndActionsButAllowsReadsAndOwnedReplay() {
         var p = paid(); policy.setEnabled(false);
         assertThat(returns.ownedView(p.order().getOrderId(), buyer).allowedTypes()).isEmpty();

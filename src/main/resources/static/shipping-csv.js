@@ -34,24 +34,103 @@ function parseShippingCsv(text) {
   return rows;
 }
 
-function initShippingCsv(openOrder, showAccessError) {
+const shippingCsvDispatchLabels = {
+  READY: "등록 대기", SENDING: "등록 중", SUCCESS: "출고 등록 완료",
+  CONFLICT: "주문 상태가 변경됨 · 상세 확인", FAILED: "등록 실패 · 상세 확인",
+  UNKNOWN: "등록 결과 미확인",
+};
+
+async function registerShippingCsvRow(row, signal) {
+  try {
+    const response = await requestAuth(`/api/admin/shipping/orders/${encodeURIComponent(row.orderId)}`, {
+      method: "POST", body: row.payload, signal,
+    });
+    if (response.ok) {
+      const body = await readJson(response);
+      return body?.data?.order?.orderId === row.orderId ? "SUCCESS" : "UNKNOWN";
+    }
+    if (response.status === 401 || response.status === 403) return "DENIED";
+    if (response.status === 409) return "CONFLICT";
+    return response.status === 408 || response.status >= 500 ? "UNKNOWN" : "FAILED";
+  } catch (error) {
+    return error.code === "CSRF_INVALID" ? "DENIED" : "UNKNOWN";
+  }
+}
+
+function initShippingCsv(openOrder, showAccessError, refreshOrders) {
   const form = document.getElementById("shipping-csv-form");
   const input = document.getElementById("shipping-csv-file");
   const message = document.getElementById("shipping-csv-message");
   const output = document.getElementById("shipping-csv-results");
   const submit = form.querySelector("button[type=submit]");
+  const dispatchForm = document.getElementById("shipping-csv-dispatch");
+  const reason = document.getElementById("shipping-csv-reason");
+  const register = document.getElementById("shipping-csv-register");
+  const dispatchMessage = document.getElementById("shipping-csv-dispatch-message");
   let pending;
+  let dispatch;
+  let eligible = [];
+
+  function updateControls() {
+    const busy = Boolean(dispatch);
+    input.disabled = busy;
+    submit.disabled = busy || Boolean(pending);
+    reason.disabled = busy;
+    register.disabled = busy || !eligible.some(row => row.status === "READY" && row.selection.checked);
+    for (const row of eligible) {
+      row.selection.disabled = busy || row.status !== "READY";
+      row.retry.disabled = busy;
+    }
+  }
 
   function clear() {
     pending?.abort();
+    dispatch?.abort();
     pending = undefined;
+    dispatch = undefined;
+    eligible = [];
     output.replaceChildren();
     message.textContent = "";
-    submit.disabled = false;
+    dispatchForm.reset();
+    dispatchForm.hidden = true;
+    dispatchMessage.hidden = true;
+    dispatchMessage.textContent = "";
+    updateControls();
+  }
+
+  async function registerRows(rows) {
+    if (dispatch) return;
+    const request = new AbortController();
+    dispatch = request;
+    updateControls();
+    dispatchMessage.hidden = false;
+    dispatchMessage.textContent = `선택한 ${rows.length}건을 등록하고 있습니다.`;
+    const counts = {SUCCESS: 0, CONFLICT: 0, FAILED: 0, UNKNOWN: 0};
+    for (const [index, row] of rows.entries()) {
+      row.status = "SENDING";
+      row.feedback.textContent = shippingCsvDispatchLabels.SENDING;
+      row.retry.hidden = true;
+      const status = await registerShippingCsvRow(row, request.signal);
+      if (request.signal.aborted) return;
+      if (status === "DENIED") {
+        showAccessError(403);
+        dispatchMessage.hidden = false;
+        dispatchMessage.textContent = `권한을 확인할 수 없어 중단했습니다. 이번 등록 완료 ${counts.SUCCESS}건 · 등록 실패 ${counts.CONFLICT + counts.FAILED}건 · 결과 미확인 ${counts.UNKNOWN}건 · 중단 ${rows.length - index}건`;
+        return;
+      }
+      counts[status]++;
+      row.status = status;
+      row.feedback.textContent = shippingCsvDispatchLabels[status];
+      row.retry.hidden = status !== "UNKNOWN";
+    }
+    dispatch = undefined;
+    updateControls();
+    dispatchMessage.textContent = `등록 완료 ${counts.SUCCESS}건 · 등록 실패 ${counts.CONFLICT + counts.FAILED}건 · 결과 미확인 ${counts.UNKNOWN}건`;
+    if (counts.SUCCESS) refreshOrders();
   }
 
   function render(data, inputRows) {
-    const numbers = new Map(inputRows.map(row => [row.rowNumber, row.orderId]));
+    const byLine = new Map(inputRows.map(row => [row.rowNumber, row]));
     message.textContent = `검사 통과 ${data.passedCount}건 · 확인 필요 ${data.reviewCount}건`;
     const scroll = shippingElement(output, "div");
     scroll.className = "table-responsive";
@@ -60,26 +139,75 @@ function initShippingCsv(openOrder, showAccessError) {
     const table = shippingElement(scroll, "table");
     table.className = "table table-vcenter card-table text-nowrap";
     const heading = shippingElement(table.createTHead(), "tr");
-    for (const label of ["행", "주문 번호", "검사 결과"]) shippingElement(heading, "th", label).scope = "col";
+    for (const label of ["선택", "행", "주문 번호", "택배사", "송장 번호", "검사 결과", "출고 결과"]) shippingElement(heading, "th", label).scope = "col";
     const body = table.createTBody();
     for (const result of data.rows) {
       const row = body.insertRow();
+      const source = byLine.get(result.rowNumber);
+      const selectionCell = row.insertCell();
       row.insertCell().textContent = String(result.rowNumber);
       const order = row.insertCell();
       if (result.orderId) {
-        const button = shippingButton(order, result.orderId, () => openOrder(result.orderId, button));
+        const button = shippingButton(order, result.orderId, () => {
+          if (!dispatch) openOrder(result.orderId, button);
+        });
         button.className = "btn btn-link p-0";
         button.setAttribute("aria-haspopup", "dialog");
       } else {
-        order.textContent = numbers.get(result.rowNumber)?.slice(0, 64) || "—";
+        order.textContent = source?.orderId.slice(0, 64) || "—";
       }
+      const canRegister = result.status === "PASSED" && source?.orderId === result.orderId
+        && Number.isSafeInteger(result.revision) && result.revision >= 0;
+      row.insertCell().textContent = canRegister ? source.carrierCode : "—";
+      row.insertCell().textContent = canRegister ? source.trackingNumber : "—";
       row.insertCell().textContent = shippingCsvLabels[result.status] ?? "확인 필요";
+      const outcome = row.insertCell();
+      if (!canRegister) {
+        outcome.textContent = "—";
+        continue;
+      }
+      const selection = shippingElement(selectionCell, "input");
+      selection.type = "checkbox";
+      selection.className = "form-check-input";
+      selection.setAttribute("aria-label", `${result.orderId} 출고 선택`);
+      selection.addEventListener("change", updateControls);
+      const feedback = shippingElement(outcome, "span", shippingCsvDispatchLabels.READY);
+      const registration = { ...source, revision: result.revision, selection, feedback, status: "READY" };
+      registration.retry = shippingButton(outcome, "같은 요청 재시도", () => registerRows([registration]));
+      registration.retry.className = "btn btn-link btn-sm ms-2";
+      registration.retry.hidden = true;
+      eligible.push(registration);
     }
+    dispatchForm.hidden = !eligible.length;
+    updateControls();
   }
+
+  dispatchForm.addEventListener("submit", event => {
+    event.preventDefault();
+    if (dispatch) return;
+    const selected = eligible.filter(row => row.status === "READY" && row.selection.checked);
+    const dispatchReason = reason.value.trim();
+    if (!selected.length) return;
+    dispatchMessage.hidden = false;
+    if (!dispatchReason) {
+      dispatchMessage.textContent = "출고 사유를 입력해 주세요.";
+      reason.focus();
+      return;
+    }
+    if (!window.confirm(`선택한 ${selected.length}건의 택배사와 송장 번호를 확인했나요? 출고를 등록합니다.`)) return;
+    for (const row of selected) {
+      row.payload = JSON.stringify({
+        action: "SHIP", requestKey: crypto.randomUUID(), revision: row.revision,
+        carrierCode: row.carrierCode, trackingNumber: row.trackingNumber, reason: dispatchReason,
+      });
+    }
+    void registerRows(selected);
+  });
 
   input.addEventListener("change", clear);
   form.addEventListener("submit", async event => {
     event.preventDefault();
+    if (dispatch) return;
     clear();
     const file = input.files[0];
     if (!file || file.size > 64 * 1024) {
@@ -89,7 +217,7 @@ function initShippingCsv(openOrder, showAccessError) {
 
     const request = new AbortController();
     pending = request;
-    submit.disabled = true;
+    updateControls();
     message.textContent = "송장 정보를 검사하고 있습니다.";
     try {
       const bytes = await file.arrayBuffer();
@@ -126,7 +254,7 @@ function initShippingCsv(openOrder, showAccessError) {
     } finally {
       if (pending === request) {
         pending = undefined;
-        submit.disabled = false;
+        updateControls();
       }
     }
   });
