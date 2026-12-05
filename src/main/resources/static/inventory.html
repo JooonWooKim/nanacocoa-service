@@ -37,10 +37,21 @@
 <p role="status" data-inventory-csv-message></p>
 <div class="inventory-csv-results" role="region" aria-label="행별 대조 결과" tabindex="0" hidden>
 <table aria-describedby="inventory-csv-help">
-<thead><tr><th scope="col">파일 행</th><th scope="col">상품 ID</th><th scope="col">파일 수량</th><th scope="col">시스템 수량</th><th scope="col">차이</th><th scope="col">판정</th></tr></thead>
+<thead><tr><th scope="col">파일 행</th><th scope="col">상품 ID</th><th scope="col">파일 수량</th><th scope="col">시스템 수량</th><th scope="col">차이</th><th scope="col">판정</th><th scope="col">조정 선택</th><th scope="col">저장 결과</th></tr></thead>
 <tbody></tbody>
 </table>
 </div>
+<button type="button" data-inventory-csv-adjust hidden disabled>선택 수량 조정</button>
+<p role="status" tabindex="-1" data-inventory-csv-save-message hidden></p>
+<dialog class="inventory-csv-confirm" aria-labelledby="inventory-csv-confirm-title">
+<h3 id="inventory-csv-confirm-title">선택한 판매 가능 수량 확인</h3>
+<p>상품별 현재 수량과 저장할 수량을 확인해 주세요.</p>
+<ul tabindex="0" aria-label="선택한 상품과 수량"></ul>
+<form method="dialog">
+<button value="cancel" autofocus>취소</button>
+<button value="confirm">선택 수량 저장</button>
+</form>
+</dialog>
 </section>
 <form class="inventory-card" data-inventory-search>
 <label>상품명 <input type="search" name="q" maxlength="255"></label>

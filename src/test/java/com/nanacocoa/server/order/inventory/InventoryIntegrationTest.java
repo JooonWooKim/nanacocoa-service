@@ -621,7 +621,10 @@ class InventoryIntegrationTest {
             .andExpect(jsonPath("$.data.rows[*].rowNumber").value(org.hamcrest.Matchers.contains(2, 4, 5, 6, 7, 8, 9, 10)))
             .andExpect(jsonPath("$.data.rows[0].currentStockQuantity").value("0"))
             .andExpect(jsonPath("$.data.rows[0].difference").value("0"))
+            .andExpect(jsonPath("$.data.rows[0].stockVersion").doesNotExist())
             .andExpect(jsonPath("$.data.rows[1].difference").value("2"))
+            .andExpect(jsonPath("$.data.rows[1].stockVersion").value(Long.toString(increase.getStockVersion())))
+            .andExpect(jsonPath("$.data.rows[1].saleStatus").value("ON_SALE"))
             .andExpect(jsonPath("$.data.rows[2].difference").value("-5"))
             .andExpect(jsonPath("$.data.rows[3].productId").value(Long.toString(Long.MAX_VALUE)))
             .andExpect(jsonPath("$.data.rows[3].stockQuantity").value("1000000000"))
@@ -643,6 +646,50 @@ class InventoryIntegrationTest {
         mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.rows[1].currentStockQuantity").value("6"))
             .andExpect(jsonPath("$.data.rows[1].status").value("MATCHED"));
+    }
+
+    @Test void inventoryCsvAdjustmentReusesSnapshotVersionAndKeepsStockHistory() throws Exception {
+        var stopped = product(3);
+        productsService.updateInventory(stopped.getId(),
+            new UpdateInventoryRequest(3L, SaleStatus.STOPPED, stopped.getStockVersion()), admin);
+        long largeVersion = 9_007_199_254_740_993L;
+        jdbc.update("update products set stock_version = ? where id = ?", largeVersion, stopped.getId());
+        var reserved = product(6);
+        order(reserved, 2);
+        var changed = product(8);
+        var unselected = product(9);
+        var operator = session(admin);
+        var productsInFile = List.of(stopped, reserved, changed, unselected);
+        var csvRows = java.util.stream.IntStream.range(0, productsInFile.size()).mapToObj(index -> Map.of(
+            "rowNumber", index + 2, "productId", productsInFile.get(index).getId().toString(), "stockQuantity", "2")).toList();
+        var snapshot = mvc.perform(post("/api/products/inventory/csv-reconcile").session(operator).with(csrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("rows", csvRows))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.rows[0].stockVersion").value(Long.toString(largeVersion)))
+            .andExpect(jsonPath("$.data.rows[0].saleStatus").value("STOPPED")).andReturn().getResponse();
+        var rows = json.readTree(snapshot.getContentAsString()).path("data").path("rows");
+        order(changed, 1);
+        for (int i = 0; i < 3; i++) {
+            var row = rows.get(i);
+            String path = "/api/products/" + row.path("productId").asText() + "/inventory";
+            String body = json.writeValueAsString(Map.of("stockQuantity", 2, "saleStatus", row.path("saleStatus").asText(),
+                "expectedVersion", row.path("stockVersion").asText()));
+            mvc.perform(put(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(i == 2 ? 409 : 200));
+            mvc.perform(put(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PRODUCTS_07"));
+        }
+        stock(stopped, 2, 0);
+        stock(reserved, 2, 2);
+        stock(changed, 7, 1);
+        stock(unselected, 9, 0);
+        assertThat(products.findById(stopped.getId()).orElseThrow().getSaleStatus()).isEqualTo(SaleStatus.STOPPED);
+        var history = productsService.inventoryHistory(stopped.getId(), 0, 20, admin);
+        assertThat(history.totalElements()).isEqualTo(2);
+        assertThat(history.items().get(0).previousStockQuantity()).isEqualTo(3);
+        assertThat(history.items().get(0).newStockQuantity()).isEqualTo(2);
+        assertThat(productsService.inventoryHistory(reserved.getId(), 0, 20, admin).totalElements()).isEqualTo(1);
+        assertThat(productsService.inventoryHistory(changed.getId(), 0, 20, admin).totalElements()).isZero();
+        assertThat(productsService.inventoryHistory(unselected.getId(), 0, 20, admin).totalElements()).isZero();
     }
 
     @Test void inventoryCsvReconcileChecksCsrfAndCurrentDatabasePermission() throws Exception {

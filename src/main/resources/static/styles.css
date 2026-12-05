@@ -2448,6 +2448,12 @@ textarea.product-register-input {
 .inventory-csv-results { overflow-x: auto; }
 .inventory-csv-results table { width: 100%; border-collapse: collapse; }
 .inventory-csv-results :is(th, td) { text-align: start; padding: 8px; border-bottom: 1px solid #d5d1ca; white-space: nowrap; }
+.inventory-csv-results input[type="checkbox"] { inline-size: 1.25rem; block-size: 1.25rem; margin: 0; }
+.inventory-csv > button { margin-block-start: 12px; }
+.inventory-csv-confirm { box-sizing: border-box; width: min(32rem, calc(100% - 2rem)); padding: 20px; border: 1px solid #d5d1ca; border-radius: 12px; }
+.inventory-csv-confirm::backdrop { background: rgb(0 0 0 / 45%); }
+.inventory-csv-confirm ul { max-block-size: min(40vh, 18rem); overflow: auto; padding-inline-start: 24px; }
+.inventory-csv-confirm form { display: flex; justify-content: flex-end; flex-wrap: wrap; }
 
 .inventory-grid[data-editor-panel] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
 [data-editor-panel][hidden] { display: none; }

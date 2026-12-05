@@ -168,15 +168,15 @@ public class ProductsService {
 
 		var ids = rows.stream().filter(row -> row.productId() != null && row.stockQuantity() != null
 			&& occurrences.get(row.productId()) == 1).map(InventoryCsvRow::productId).toList();
-		Map<Long, Long> currentStock = ids.isEmpty() ? Map.of() : productsRepository.findAllById(ids).stream()
-			.collect(Collectors.toMap(Products::getId, Products::getStockQuantity));
+		Map<Long, Products> currentProducts = ids.isEmpty() ? Map.of() : productsRepository.findAllById(ids).stream()
+			.collect(Collectors.toMap(Products::getId, product -> product));
 
 		var counts = new EnumMap<Status, Integer>(Status.class);
 		for (Status status : Status.values()) counts.put(status, 0);
 		rows.sort(Comparator.comparingInt(InventoryCsvRow::rowNumber));
 		var results = new ArrayList<InventoryCsvReconcileResponse.Row>(rows.size());
 		for (var row : rows) {
-			var result = inventoryCsvResult(row, occurrences, currentStock);
+			var result = inventoryCsvResult(row, occurrences, currentProducts);
 			counts.merge(result.status(), 1, Integer::sum);
 			results.add(result);
 		}
@@ -199,21 +199,24 @@ public class ProductsService {
 	}
 
 	private static InventoryCsvReconcileResponse.Row inventoryCsvResult(InventoryCsvRow row,
-			Map<Long, Integer> occurrences, Map<Long, Long> currentStock) {
+			Map<Long, Integer> occurrences, Map<Long, Products> currentProducts) {
 		Long productId = row.productId();
 		if (productId == null) return row.result(Status.INVALID_FIELDS, Reason.INVALID_PRODUCT_ID, null);
 		if (occurrences.get(productId) > 1) return row.result(Status.DUPLICATE_PRODUCT, null, null);
 		if (row.stockQuantity() == null) return row.result(Status.INVALID_FIELDS, Reason.INVALID_STOCK_QUANTITY, null);
-		Long current = currentStock.get(productId);
+		Products current = currentProducts.get(productId);
 		if (current == null) return row.result(Status.PRODUCT_NOT_FOUND, null, null);
-		return row.result(row.stockQuantity().equals(current) ? Status.MATCHED : Status.MISMATCHED, null, current);
+		return row.result(row.stockQuantity() == current.getStockQuantity() ? Status.MATCHED : Status.MISMATCHED, null, current);
 	}
 
 	private record InventoryCsvRow(int rowNumber, Long productId, Long stockQuantity) {
-		InventoryCsvReconcileResponse.Row result(Status status, Reason reason, Long current) {
+		InventoryCsvReconcileResponse.Row result(Status status, Reason reason, Products product) {
+			Long current = product == null ? null : product.getStockQuantity();
 			Long difference = current == null ? null : stockQuantity - current;
+			boolean mismatch = status == Status.MISMATCHED;
 			return new InventoryCsvReconcileResponse.Row(rowNumber, productId == null ? null : productId.toString(),
-				stockQuantity, current, difference, status, reason);
+				stockQuantity, current, difference, status, reason,
+				mismatch ? Long.toString(product.getStockVersion()) : null, mismatch ? product.getSaleStatus() : null);
 		}
 	}
 
