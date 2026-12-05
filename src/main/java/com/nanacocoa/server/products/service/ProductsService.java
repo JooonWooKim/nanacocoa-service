@@ -1,5 +1,7 @@
 package com.nanacocoa.server.products.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.nanacocoa.server.products.dto.reqeust.InventoryCsvReconcileRequest;
 import com.nanacocoa.server.products.dto.reqeust.UpdateInventoryRequest;
 import com.nanacocoa.server.common.exception.NanacocoaException;
 import com.nanacocoa.server.common.userdetails.UserDetailsImpl;
@@ -10,6 +12,9 @@ import com.nanacocoa.server.products.dto.reqeust.RegisterProductsRequest;
 import com.nanacocoa.server.products.dto.response.ProductsResponse;
 import com.nanacocoa.server.products.dto.response.InventoryResponse;
 import com.nanacocoa.server.products.dto.response.InventoryAdjustmentResponse;
+import com.nanacocoa.server.products.dto.response.InventoryCsvReconcileResponse;
+import com.nanacocoa.server.products.dto.response.InventoryCsvReconcileResponse.Reason;
+import com.nanacocoa.server.products.dto.response.InventoryCsvReconcileResponse.Status;
 import com.nanacocoa.server.products.entity.InventoryAdjustment;
 import com.nanacocoa.server.products.entity.Products;
 import com.nanacocoa.server.products.repository.InventoryAdjustmentRepository;
@@ -29,9 +34,17 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static com.nanacocoa.server.common.exception.ErrorCode.ALREADY_EXIST_PRODUCTS;
 import static com.nanacocoa.server.common.exception.ErrorCode.AUTHENTICATION_REQUIRED;
@@ -41,6 +54,9 @@ import static com.nanacocoa.server.common.exception.ErrorCode.NOT_FOUND_PRODUCTS
 @Service
 @AllArgsConstructor
 public class ProductsService {
+	private static final int MAX_INVENTORY_CSV_FIELD_LENGTH = 64;
+	private static final Pattern INVENTORY_CSV_INTEGER = Pattern.compile("[0-9]+");
+
 	private final ProductsRepository productsRepository;
 	private final MemberRepository memberRepository;
 	private final ProductImageStorage productImageStorage;
@@ -129,6 +145,76 @@ public class ProductsService {
 			.map(InventoryAdjustmentResponse::from);
 		return new InventoryAdjustmentResponse.HistoryPage(history.getContent(), page, size, history.getTotalElements(),
 			history.getTotalPages());
+	}
+
+	@Transactional(readOnly = true, isolation = Isolation.READ_COMMITTED)
+	public InventoryCsvReconcileResponse reconcileInventoryCsv(InventoryCsvReconcileRequest request,
+			UserDetailsImpl userDetails) {
+		requireInventoryAdmin(userDetails);
+		var lineNumbers = new HashSet<Integer>();
+		var occurrences = new HashMap<Long, Integer>();
+		var rows = new ArrayList<InventoryCsvRow>(request.rows().size());
+		for (var row : request.rows()) {
+			JsonNode line = row.rowNumber();
+			if (line == null || !line.isIntegralNumber() || !line.canConvertToInt()
+					|| line.intValue() < 2 || !lineNumbers.add(line.intValue())) {
+				throw new NanacocoaException(INVALID_REQUEST);
+			}
+			Long productId = inventoryCsvNumber(row.productId(), 1, Long.MAX_VALUE);
+			Long quantity = inventoryCsvNumber(row.stockQuantity(), 0, UpdateInventoryRequest.MAX_STOCK_QUANTITY);
+			rows.add(new InventoryCsvRow(line.intValue(), productId, quantity));
+			if (productId != null) occurrences.merge(productId, 1, Integer::sum);
+		}
+
+		var ids = rows.stream().filter(row -> row.productId() != null && row.stockQuantity() != null
+			&& occurrences.get(row.productId()) == 1).map(InventoryCsvRow::productId).toList();
+		Map<Long, Long> currentStock = ids.isEmpty() ? Map.of() : productsRepository.findAllById(ids).stream()
+			.collect(Collectors.toMap(Products::getId, Products::getStockQuantity));
+
+		var counts = new EnumMap<Status, Integer>(Status.class);
+		for (Status status : Status.values()) counts.put(status, 0);
+		rows.sort(Comparator.comparingInt(InventoryCsvRow::rowNumber));
+		var results = new ArrayList<InventoryCsvReconcileResponse.Row>(rows.size());
+		for (var row : rows) {
+			var result = inventoryCsvResult(row, occurrences, currentStock);
+			counts.merge(result.status(), 1, Integer::sum);
+			results.add(result);
+		}
+		return new InventoryCsvReconcileResponse(results, counts);
+	}
+
+	private static Long inventoryCsvNumber(JsonNode field, long min, long max) {
+		if (field == null || field.isNull()) return null;
+		if (!field.isTextual() || field.textValue().length() > MAX_INVENTORY_CSV_FIELD_LENGTH) {
+			throw new NanacocoaException(INVALID_REQUEST);
+		}
+		String text = field.textValue().strip();
+		if (!INVENTORY_CSV_INTEGER.matcher(text).matches()) return null;
+		try {
+			long value = Long.parseLong(text);
+			return value >= min && value <= max ? value : null;
+		} catch (NumberFormatException ignored) {
+			return null;
+		}
+	}
+
+	private static InventoryCsvReconcileResponse.Row inventoryCsvResult(InventoryCsvRow row,
+			Map<Long, Integer> occurrences, Map<Long, Long> currentStock) {
+		Long productId = row.productId();
+		if (productId == null) return row.result(Status.INVALID_FIELDS, Reason.INVALID_PRODUCT_ID, null);
+		if (occurrences.get(productId) > 1) return row.result(Status.DUPLICATE_PRODUCT, null, null);
+		if (row.stockQuantity() == null) return row.result(Status.INVALID_FIELDS, Reason.INVALID_STOCK_QUANTITY, null);
+		Long current = currentStock.get(productId);
+		if (current == null) return row.result(Status.PRODUCT_NOT_FOUND, null, null);
+		return row.result(row.stockQuantity().equals(current) ? Status.MATCHED : Status.MISMATCHED, null, current);
+	}
+
+	private record InventoryCsvRow(int rowNumber, Long productId, Long stockQuantity) {
+		InventoryCsvReconcileResponse.Row result(Status status, Reason reason, Long current) {
+			Long difference = current == null ? null : stockQuantity - current;
+			return new InventoryCsvReconcileResponse.Row(rowNumber, productId == null ? null : productId.toString(),
+				stockQuantity, current, difference, status, reason);
+		}
 	}
 
 	private Member requireInventoryAdmin(UserDetailsImpl userDetails) {
