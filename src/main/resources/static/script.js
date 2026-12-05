@@ -2620,53 +2620,116 @@ async function initInventoryPage() {
   }
   content.hidden = false;
 
-  async function loadInventory() {
-    const response = await requestAuth("/api/products/inventory");
-    const body = await readJson(response);
-    if (!response.ok || !Array.isArray(body.data)) throw new Error("상품 재고를 불러오지 못했습니다.");
+  const search = page.querySelector("[data-inventory-search]");
+  const results = page.querySelector("[data-inventory-results]");
+  const pagination = page.querySelector("[data-inventory-pagination]");
+  const previous = page.querySelector("[data-inventory-previous]");
+  const next = page.querySelector("[data-inventory-next]");
+  let filters = {q: "", availability: ""};
+  let pageIndex = 0;
+  let latestRequest = 0;
+
+  function handleInventoryDenial(response) {
+    if (response.status !== 401 && response.status !== 403) return false;
+    latestRequest++;
     grid.replaceChildren();
-    for (const product of body.data) {
-      const form = document.createElement("form");
-      form.className = "inventory-card";
-      const heading = document.createElement("h2");
-      heading.textContent = product.name;
-      const status = document.createElement("p");
-      status.textContent = `${inventoryLabel(product)} · 판매 가능 재고 ${product.stockQuantity}개 · 결제 대기 재고 ${product.reservedQuantity}개`;
-      const label = document.createElement("label");
-      label.textContent = "판매 가능 재고 ";
-      const input = document.createElement("input");
-      input.type = "number"; input.min = "0"; input.max = "1000000000"; input.step = "1"; input.required = true;
-      input.value = String(product.stockQuantity);
-      label.append(input);
-      const saleLabel = document.createElement("label");
-      saleLabel.textContent = "판매 상태 ";
-      const select = document.createElement("select");
-      for (const [value, text] of [["ON_SALE", "판매 중"], ["STOPPED", "판매 중지"]]) {
-        const option = document.createElement("option"); option.value = value; option.textContent = text; select.append(option);
+    content.hidden = true;
+    message.textContent = "운영자 로그인이 필요합니다.";
+    return true;
+  }
+
+  async function loadInventory(index = pageIndex) {
+    if (content.hidden) return;
+    const request = ++latestRequest;
+    pageIndex = index;
+    previous.disabled = true;
+    next.disabled = true;
+    pagination.hidden = true;
+    grid.replaceChildren();
+    results.textContent = "상품 재고를 불러오는 중입니다.";
+    const params = new URLSearchParams({q: filters.q, page: String(index)});
+    if (filters.availability) params.set("availability", filters.availability);
+
+    try {
+      const response = await requestAuth(`/api/products/inventory/search?${params}`);
+      const body = await readJson(response);
+      if (request !== latestRequest || handleInventoryDenial(response)) return;
+      const data = body.data;
+      if (!response.ok || !Array.isArray(data?.items)) throw new Error("재고 조회 실패");
+      if (index > 0 && index >= data.totalPages) {
+        await loadInventory(Math.max(0, data.totalPages - 1));
+        return;
       }
-      select.value = product.availability === "STOPPED" ? "STOPPED" : "ON_SALE";
-      saleLabel.append(select);
-      const button = document.createElement("button"); button.type = "submit"; button.textContent = "재고 저장";
-      form.append(heading, status, label, saleLabel, button);
-      form.addEventListener("submit", async (event) => {
-        event.preventDefault(); button.disabled = true;
-        try {
-          const response = await requestAuth(`${productsApi.detail(product.id)}/inventory`, {
-            method: "PUT", body: JSON.stringify({stockQuantity: Number(input.value), saleStatus: select.value, expectedVersion: product.stockVersion}),
-          });
-          const body = await readJson(response);
-          if (!response.ok) throw new Error(checkoutApiError(body, "재고를 저장하지 못했습니다."));
-          message.textContent = `${product.name} 재고를 저장했습니다.`;
-          await loadInventory();
-        } catch (error) {
-          message.textContent = error.message;
-          if (error.message.includes("새로고침")) await loadInventory().catch(() => {});
-        } finally { button.disabled = false; }
-      });
-      grid.append(form);
+      for (const product of data.items) appendInventoryCard(product);
+      results.textContent = data.totalElements === 0 ? "검색 조건에 맞는 상품이 없습니다."
+        : `상품 ${data.totalElements}개 · ${data.page + 1}/${data.totalPages} 페이지`;
+      pagination.hidden = data.totalPages <= 1;
+      previous.disabled = data.page === 0;
+      next.disabled = data.page + 1 >= data.totalPages;
+    } catch {
+      if (request === latestRequest) {
+        grid.replaceChildren();
+        results.textContent = "상품 재고를 불러오지 못했습니다. 재고 새로고침으로 다시 시도해 주세요.";
+      }
     }
   }
-  page.querySelector("[data-inventory-refresh]").addEventListener("click", () => loadInventory().catch(error => message.textContent = error.message));
+
+  function appendInventoryCard(product) {
+    const form = document.createElement("form");
+    form.className = "inventory-card";
+    const heading = document.createElement("h2");
+    heading.textContent = product.name;
+    const status = document.createElement("p");
+    status.textContent = `${inventoryLabel(product)} · 판매 가능 재고 ${product.stockQuantity}개 · 결제 대기 재고 ${product.reservedQuantity}개`;
+    const label = document.createElement("label");
+    label.textContent = "판매 가능 재고 ";
+    const input = document.createElement("input");
+    input.type = "number"; input.min = "0"; input.max = "1000000000"; input.step = "1"; input.required = true;
+    input.value = String(product.stockQuantity);
+    label.append(input);
+    const saleLabel = document.createElement("label");
+    saleLabel.textContent = "판매 상태 ";
+    const select = document.createElement("select");
+    for (const [value, text] of [["ON_SALE", "판매 중"], ["STOPPED", "판매 중지"]]) {
+      const option = document.createElement("option"); option.value = value; option.textContent = text; select.append(option);
+    }
+    select.value = product.availability === "STOPPED" ? "STOPPED" : "ON_SALE";
+    saleLabel.append(select);
+    const button = document.createElement("button"); button.type = "submit"; button.textContent = "재고 저장";
+    form.append(heading, status, label, saleLabel, button);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault(); button.disabled = true;
+      try {
+        const response = await requestAuth(`${productsApi.detail(product.id)}/inventory`, {
+          method: "PUT", body: JSON.stringify({stockQuantity: Number(input.value), saleStatus: select.value, expectedVersion: product.stockVersion}),
+        });
+        if (handleInventoryDenial(response)) return;
+        const body = await readJson(response);
+        if (response.status === 409) {
+          message.textContent = "재고 정보가 변경되어 새로 불러왔습니다. 최신 수량을 확인한 뒤 다시 저장해 주세요.";
+          await loadInventory();
+          return;
+        }
+        if (!response.ok) throw new Error(checkoutApiError(body, "재고를 저장하지 못했습니다."));
+        message.textContent = `${product.name} 재고를 저장했습니다.`;
+        await loadInventory();
+      } catch (error) {
+        message.textContent = error.message;
+      } finally { button.disabled = false; }
+    });
+    grid.append(form);
+  }
+
+  search.addEventListener("submit", event => {
+    event.preventDefault();
+    const values = new FormData(search);
+    filters = {q: String(values.get("q")).trim(), availability: String(values.get("availability"))};
+    message.textContent = "";
+    loadInventory(0);
+  });
+  previous.addEventListener("click", () => loadInventory(pageIndex - 1));
+  next.addEventListener("click", () => loadInventory(pageIndex + 1));
+  page.querySelector("[data-inventory-refresh]").addEventListener("click", () => loadInventory());
   const restockForm = page.querySelector("[data-restock-form]");
   restockForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -2676,6 +2739,7 @@ async function initInventoryPage() {
       const response = await requestAuth(`/api/orders/${encodeURIComponent(String(values.get("orderId")).trim())}/restock`, {
         method: "POST", body: JSON.stringify({reason: String(values.get("reason")).trim()}),
       });
+      if (handleInventoryDenial(response)) return;
       const body = await readJson(response);
       if (!response.ok) throw new Error(checkoutApiError(body, "검수 재입고를 처리하지 못했습니다."));
       message.textContent = "취소 주문의 검수 재입고를 처리했습니다. 동일 주문은 중복 반영하지 않습니다.";
@@ -2683,8 +2747,8 @@ async function initInventoryPage() {
     } catch (error) { message.textContent = error.message; }
     finally { button.disabled = false; }
   });
-  try { await loadInventory(); message.textContent = "입고·재고 조정은 판매 가능 수량에 반영됩니다. 결제 대기 재고는 별도로 유지됩니다."; }
-  catch (error) { message.textContent = error.message; }
+  message.textContent = "";
+  await loadInventory();
 }
 initInventoryPage();
 

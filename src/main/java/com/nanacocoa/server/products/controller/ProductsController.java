@@ -10,6 +10,7 @@ import com.nanacocoa.server.products.dto.response.InventoryResponse;
 import com.nanacocoa.server.products.service.ProductsService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -60,6 +62,17 @@ public class ProductsController {
 	public ResponseEntity<SuccessMessage<List<InventoryResponse>>> getInventory(
 			@AuthenticationPrincipal UserDetailsImpl userDetails) {
 		return ResponseEntity.ok(new SuccessMessage<>("재고조회성공", productsService.getInventory(userDetails)));
+	}
+
+	@GetMapping("/inventory/search")
+	public ResponseEntity<SuccessMessage<InventoryResponse.InventoryPage>> searchInventory(
+			@RequestParam(defaultValue = "") String q,
+			@RequestParam(required = false) String availability,
+			@RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "24") int size,
+			@AuthenticationPrincipal UserDetailsImpl userDetails) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new SuccessMessage<>("재고검색성공",
+			productsService.searchInventory(q, availability, page, size, userDetails)));
 	}
 
 	@GetMapping({"", "/"})

@@ -538,6 +538,53 @@ class InventoryIntegrationTest {
         order(product, 2); mvc.perform(get("/api/products/"+product.getId())).andExpect(jsonPath("$.data.availability").value("SOLD_OUT"));
     }
 
+    @Test void inventorySearchFiltersAndPaginatesWithCurrentAdminPermission() throws Exception {
+        var first = product(3);
+        var soldOut = product(0);
+        var stopped = product(1);
+        String prefix = "review-%_" + UUID.randomUUID();
+        first.setName(prefix + "-1");
+        soldOut.setName(prefix + "-2");
+        stopped.setName(prefix + "-3");
+        stopped.updateInventory(4, SaleStatus.STOPPED, stopped.getStockVersion());
+        for (var item : List.of(first, soldOut, stopped)) {
+            item.setCreatedAt(LocalDateTime.of(2026, 1, 1, 0, 0));
+            products.saveAndFlush(item);
+        }
+
+        String path = "/api/products/inventory/search";
+        var operator = session(admin);
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).session(session(buyer))).andExpect(status().isForbidden());
+        mvc.perform(get(path).session(operator).param("q", prefix.toUpperCase(java.util.Locale.ROOT)).param("size", "2"))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.data.totalElements").value(3)).andExpect(jsonPath("$.data.totalPages").value(2))
+            .andExpect(jsonPath("$.data.items[0].id").value(stopped.getId()))
+            .andExpect(jsonPath("$.data.items[1].id").value(soldOut.getId()));
+        mvc.perform(get(path).session(operator).param("q", prefix).param("size", "2").param("page", "1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.items.length()").value(1))
+            .andExpect(jsonPath("$.data.items[0].id").value(first.getId()));
+        mvc.perform(get(path).session(operator).param("q", prefix).param("size", "2").param("page", "10"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty())
+            .andExpect(jsonPath("$.data.totalElements").value(3));
+
+        for (var item : List.of(first, soldOut, stopped)) {
+            mvc.perform(get(path).session(operator).param("q", prefix).param("availability", item.getAvailability()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].id").value(item.getId()))
+                .andExpect(jsonPath("$.data.items[0].availability").value(item.getAvailability()));
+        }
+        mvc.perform(get(path).session(operator).param("q", prefix + "-absent"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(0));
+        for (String[] invalid : List.of(new String[]{"availability", "UNKNOWN"}, new String[]{"page", "-1"},
+                new String[]{"size", "101"}, new String[]{"page", "999999999"}, new String[]{"page", "NaN"},
+                new String[]{"q", "a".repeat(256)})) {
+            mvc.perform(get(path).session(operator).param(invalid[0], invalid[1])).andExpect(status().isBadRequest());
+        }
+        jdbc.update("update members set is_admin = false where email = ?", admin.getUsername());
+        mvc.perform(get(path).session(operator)).andExpect(status().isForbidden());
+    }
+
     @Test void newProductsAreStoppedWithoutInventedStock() {
         Products product = products.saveAndFlush(Products.builder().name("new-"+UUID.randomUUID()).price(1L).summary("요약").detailTitle("상세").description("설명").build());
         stock(product, 0, 0); assertThat(product.getAvailability()).isEqualTo("STOPPED");
