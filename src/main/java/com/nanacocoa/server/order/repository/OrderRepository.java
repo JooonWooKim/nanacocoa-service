@@ -47,7 +47,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
         end
         """;
 
-    String SHIPPING_SELECT = """
+    String SHIPPING_BASE = """
         select distinct o.orderId as orderId, o.status as orderStatus, s.shippedAt as shippedAt,
             o.createdAt as createdAt, o.id as internalOrderId,
             case when pending.id is not null then 'CANCELLATION_PENDING'
@@ -69,8 +69,12 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
         left join PaymentCancellation refund on refund.payment = canceled and refund.status = SUCCESS
         left join Payment failed on failed.order = o and failed.status in (FAILED, CANCELED)
             and o.status = CREATED
-        where (:orderNumber is null or o.orderId = :orderNumber)
         """;
+
+    String SHIPPING_SELECT = SHIPPING_BASE + " where (:orderNumber is null or o.orderId = :orderNumber)";
+
+    @Query(SHIPPING_BASE + " where o.orderId in :orderIds")
+    List<ShippingSummary> findShippingSummaries(@Param("orderIds") List<String> orderIds);
 
     @Query(SHIPPING_SELECT + " and (:state = 'ALL' or (" + SHIPPING_STATE + ") = :state) order by o.createdAt asc, o.id asc")
     Slice<ShippingSummary> findShippingOrders(@Param("orderNumber") String orderNumber,

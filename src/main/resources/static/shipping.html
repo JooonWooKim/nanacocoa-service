@@ -27,6 +27,22 @@
         </div>
         <div class="page-body">
           <div class="container-xl">
+            <section class="card mb-3" aria-labelledby="shipping-csv-title">
+              <header class="card-header">
+                <h2 id="shipping-csv-title" class="card-title">출고 송장 CSV 사전검사</h2>
+              </header>
+              <form id="shipping-csv-form" class="card-body row g-3 align-items-end">
+                <div class="col-12 col-sm">
+                  <label for="shipping-csv-file" class="form-label">송장 CSV</label>
+                  <input id="shipping-csv-file" class="form-control" type="file" accept=".csv,text/csv" required
+                         aria-describedby="shipping-csv-help" />
+                  <div id="shipping-csv-help" class="form-hint">UTF-8 CSV · orderId, carrierCode, trackingNumber · 최대 100행</div>
+                </div>
+                <div class="col-auto"><button class="btn btn-outline-primary" type="submit">사전검사</button></div>
+              </form>
+              <p id="shipping-csv-message" class="px-3 mb-2" role="status"></p>
+              <div id="shipping-csv-results"></div>
+            </section>
             <section class="card" aria-label="배송 주문 목록">
               <form id="shipping-search" class="card-body row g-3 align-items-end">
                 <div class="col-12 col-sm-5 col-lg-4">
@@ -75,6 +91,7 @@
     <script src="tabler-shipping.min.js"></script>
     <script src="script.js"></script>
     <script src="shipping.js"></script>
+    <script src="shipping-csv.js"></script>
     <script src="shipping-admin.js"></script>
   </body>
 </html>

@@ -50,6 +50,7 @@
   개별 복구의 화면·API, 권한·경합 방어 및 인수 기준을 정의합니다.
 - [마이페이지 주문 목록·상세 PRD](order-history-prd.md)는 본인 주문 조회,
   주문 당시 정보와 결제 결과 표시, 인수 테스트를 정의합니다.
+- [출고 송장 CSV 사전검사 PRD](shipping-csv-check-prd.md)는 CSV 형식, 서버 판정과 상세 이동의 인수 기준을 정의합니다.
 - [배송관리 구현 PRD](shipping-management-prd.md)는 관리자 출고, 구매자
   배송 조회, 결제 취소와의 경계, 인수 기준을 정의합니다.
 - [취소·반품·환불 PRD](cancellation-return-prd.md)은 구매자 신청,

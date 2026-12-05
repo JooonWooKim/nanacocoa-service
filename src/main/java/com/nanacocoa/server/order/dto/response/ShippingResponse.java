@@ -16,6 +16,14 @@ public final class ShippingResponse {
 
     public record Page(List<ShippingSummary> orders, int page, boolean hasNext) {}
 
+    public enum CsvStatus {
+        PASSED, INVALID_FIELDS, DUPLICATE_ORDER, UNKNOWN_CARRIER, INVALID_TRACKING,
+        ORDER_NOT_FOUND, ON_HOLD, ALREADY_SHIPPED, NOT_READY
+    }
+
+    public record CsvRow(int rowNumber, String orderId, CsvStatus status) {}
+    public record CsvCheck(List<CsvRow> rows, long passedCount, long reviewCount) {}
+
     public record CarrierOption(String code, String name) {}
 
     public record Detail(ShippingSummary order, Tracking tracking, long revision, String carrierCode,

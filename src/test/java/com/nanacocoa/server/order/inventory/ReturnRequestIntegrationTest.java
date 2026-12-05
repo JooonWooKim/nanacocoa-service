@@ -183,6 +183,63 @@ class ReturnRequestIntegrationTest {
         verifyNoInteractions(provider);
     }
 
+    @Test void shippingCsvCheckClassifiesRowsAndLeavesOrdersAndHistoryUntouched() throws Exception {
+        var ready = paid();
+        var held = paid(); submit(held, ReturnRequest.Type.CANCELLATION);
+        var shipped = paid(); ship(shipped);
+        var duplicate = paid();
+        String readyId = ready.order().getOrderId();
+        String heldId = held.order().getOrderId();
+        String duplicateId = duplicate.order().getOrderId();
+        var rows = List.of(
+            new ShippingCsvCheckRequest.Row(2, readyId, "test", "0012345678"),
+            new ShippingCsvCheckRequest.Row(3, heldId, "test", "0012345678"),
+            new ShippingCsvCheckRequest.Row(4, shipped.order().getOrderId(), "test", "0012345678"),
+            new ShippingCsvCheckRequest.Row(5, duplicateId, "test", "0012345678"),
+            new ShippingCsvCheckRequest.Row(6, duplicateId, "test", "0012345679"),
+            new ShippingCsvCheckRequest.Row(7, "NC-unknown", "test", "0012345678"),
+            new ShippingCsvCheckRequest.Row(8, "NC-other", "unknown", "0012345678"),
+            new ShippingCsvCheckRequest.Row(9, "NC-format", "test", "12345678"),
+            new ShippingCsvCheckRequest.Row(11, "", "test", "0012345678"));
+        var payload = json.writeValueAsString(new ShippingCsvCheckRequest(rows));
+        String path = "/api/admin/shipping/orders/csv-check";
+        var operator = session(admin);
+        var before = shipping.get(readyId, admin);
+        var heldBefore = shipping.get(heldId, admin);
+        long histories = jdbc.queryForObject("select count(*) from shipment_events", Long.class);
+
+        mvc.perform(post(path).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post(path).session(session(buyer)).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(operator).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.data.passedCount").value(1)).andExpect(jsonPath("$.data.reviewCount").value(8))
+            .andExpect(jsonPath("$.data.rows[*].status").value(org.hamcrest.Matchers.contains(
+                "PASSED", "ON_HOLD", "ALREADY_SHIPPED", "DUPLICATE_ORDER", "DUPLICATE_ORDER",
+                "ORDER_NOT_FOUND", "UNKNOWN_CARRIER", "INVALID_TRACKING", "INVALID_FIELDS")))
+            .andExpect(jsonPath("$.data.rows[0].orderId").value(readyId))
+            .andExpect(jsonPath("$.data.rows[0].trackingNumber").doesNotExist())
+            .andExpect(jsonPath("$.data.rows[8].rowNumber").value(11));
+
+        var duplicateLines = json.writeValueAsString(new ShippingCsvCheckRequest(List.of(rows.get(0), rows.get(0))));
+        mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(duplicateLines))
+            .andExpect(status().isBadRequest());
+        assertThat(shipping.get(readyId, admin)).usingRecursiveComparison().isEqualTo(before);
+        assertThat(shipping.get(heldId, admin)).usingRecursiveComparison().isEqualTo(heldBefore);
+        assertThat(jdbc.queryForObject("select count(*) from shipment_events", Long.class)).isEqualTo(histories);
+        shipping.change(readyId, new ShippingChangeRequest(ShipmentEvent.Action.SHIP, UUID.randomUUID(), before.revision(),
+            "test", "0012345678", "가상 출고", null, null), admin);
+        assertThat(shipping.get(readyId, admin).tracking().trackingNumber()).isEqualTo("0012345678");
+
+        jdbc.update("update members set is_admin=false where email=?", admin.getUsername());
+        mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(provider);
+    }
+
     @Test void policyDisabledBlocksNewRequestsAndActionsButAllowsReadsAndOwnedReplay() {
         var p = paid(); policy.setEnabled(false);
         assertThat(returns.ownedView(p.order().getOrderId(), buyer).allowedTypes()).isEmpty();
