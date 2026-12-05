@@ -12,6 +12,7 @@
 - [커머스 출시 PRD](commerce-launch-prd.md)는 구현 우선순위와 기능별 인수 기준,
   출시 승인 조건을 정의합니다.
 - [미확정 결제·환불 현황 PRD](payment-operations-summary-prd.md)는 [이슈 #89](https://github.com/JooonWooKim/nanacocoa-service/issues/89)의 복구 시각별 집계와 목록 조회 기준을 정의합니다.
+- [미확정 결제·환불 복구 결과 지표 PRD](payment-recovery-metrics-prd.md)는 복구 결과 계측과 내부 JMX 조회 절차를 정의합니다.
 - [운영자 FAQ 초안 편집 PRD](faq-editor-prd.md)는 [이슈 #85](https://github.com/JooonWooKim/nanacocoa-service/issues/85)의 초안 편집·저장·미리보기, 충돌 처리와 검토용 JSON 내보내기 기준을 정의합니다.
 - [1:1 문의 추가 질문과 답변 PRD](support-follow-up-prd.md)는 [이슈 #83](https://github.com/JooonWooKim/nanacocoa-service/issues/83)의 추가 질문·답변 각 한 건, 운영 대기 목록과 사이트 알림 계약을 정의합니다.
 - [품절 상품 재입고 알림 PRD](restock-notification-prd.md)는 [이슈 #48](https://github.com/JooonWooKim/nanacocoa-service/issues/48)의 회원 신청·확정 재입고·알림 기준을 정의합니다. `feature/48`에서 로컬 구현 및 기술 검증을 진행했으며 main 반영은 대기 중입니다.
