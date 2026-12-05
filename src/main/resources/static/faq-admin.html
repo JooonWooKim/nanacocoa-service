@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FAQ 초안 편집 | nanacocoa</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="inventory-page" data-faq-editor>
+  <nav aria-label="FAQ 운영 메뉴"><a href="support-admin.html">문의 운영</a> · <a href="support.html">공개 FAQ</a></nav>
+  <h1>FAQ 초안 편집</h1>
+  <p>저장한 초안은 공개 FAQ에 바로 반영되지 않습니다. 검토에 제출할 때 <code>faq.json</code>을 내려받으세요.</p>
+  <p role="status" aria-live="polite" data-editor-status>운영자 권한을 확인 중입니다.</p>
+  <a href="login.html?return=faq-admin" data-editor-login hidden>운영자 로그인</a>
+  <button type="button" data-editor-retry hidden>다시 조회</button>
+
+  <div class="inventory-grid" data-editor-panel hidden>
+    <form data-editor-form novalidate aria-label="FAQ 초안">
+      <fieldset class="faq-editor-controls" data-editor-controls>
+        <legend>문답 편집</legend>
+        <p data-editor-stale hidden>공개본이 바뀌었습니다. 공개본을 불러온 뒤 초안을 검토해 주세요.</p>
+        <ol class="faq-editor-list" data-editor-rows></ol>
+        <div class="faq-editor-actions">
+          <button type="button" data-editor-add>문답 추가</button>
+          <button type="submit" data-editor-save>초안 저장</button>
+          <button type="button" data-editor-download>faq.json 내려받기</button>
+        </div>
+        <div class="faq-editor-actions">
+          <button type="button" data-editor-published>공개본으로 편집 내용 교체</button>
+          <button type="button" data-editor-reload>저장된 초안으로 편집 내용 교체</button>
+        </div>
+      </fieldset>
+    </form>
+    <section class="inventory-card" aria-labelledby="faq-preview-heading">
+      <h2 id="faq-preview-heading">고객 화면 미리보기</h2>
+      <ol class="faq-editor-list" data-editor-preview></ol>
+    </section>
+  </div>
+  <template data-editor-row>
+    <li class="inventory-card faq-editor-row">
+      <p role="status" data-row-error hidden></p>
+      <label>문답 ID <input name="id" maxlength="64" autocomplete="off" spellcheck="false"></label>
+      <label>질문 <input name="question" maxlength="120" required></label>
+      <label>답변 <textarea name="answer" maxlength="1000" rows="4" required></textarea></label>
+      <label class="faq-editor-check"><input name="policy" type="checkbox"> 배송·취소·반품 안내 링크</label>
+      <div class="faq-editor-actions">
+        <button type="button" data-row-action="up">위로 이동</button>
+        <button type="button" data-row-action="down">아래로 이동</button>
+        <button type="button" data-row-action="remove">문답 삭제</button>
+      </div>
+    </li>
+  </template>
+</main>
+<script src="script.js"></script>
+<script src="faq-editor.js"></script>
+</body>
+</html>

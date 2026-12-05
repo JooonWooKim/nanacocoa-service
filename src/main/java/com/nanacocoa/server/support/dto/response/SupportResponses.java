@@ -8,6 +8,8 @@ import java.util.List;
 public final class SupportResponses {
     private SupportResponses() {}
     public record Faq(String id, String question, String answer, String policyHref) {}
+    public record FaqDraftView(long revision, String catalogRevision, String draftCatalogRevision,
+                               List<Faq> items, List<Faq> published) {}
     public record Summary(Long id, String title, Inquiry.Status status, LocalDateTime createdAt,
                           @JsonInclude(JsonInclude.Include.NON_NULL) Inquiry.FollowUpStatus followUpStatus) {
         public static Summary from(Inquiry i) {
