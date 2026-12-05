@@ -441,7 +441,9 @@ async function requestAuth(url, options = {}) {
       if (options.signal?.aborted) throw error;
     }
     if (!csrf?.headerName || !csrf?.token) {
-      throw new Error("보안 토큰을 가져오지 못했습니다. 다시 시도해 주세요.");
+      const error = new Error("보안 토큰을 가져오지 못했습니다. 다시 시도해 주세요.");
+      error.code = "CSRF_UNAVAILABLE";
+      throw error;
     }
     headers.set(csrf.headerName, csrf.token);
   }
@@ -2701,16 +2703,19 @@ async function initInventoryPage() {
   function handleInventoryDenial(response) {
     if (response.status !== 401 && response.status !== 403) return false;
     latestRequest++;
-    clearInventoryCsv?.();
+    const interrupted = clearInventoryCsv?.();
     closeInventoryHistory();
     historyButtons.clear();
     grid.replaceChildren();
     content.hidden = true;
-    message.textContent = "운영자 로그인이 필요합니다.";
+    message.textContent = interrupted
+      ? "운영자 로그인이 필요합니다. 저장을 중단했습니다. 다시 로그인해 재고와 조정 이력을 확인해 주세요."
+      : "운영자 로그인이 필요합니다.";
     return true;
   }
 
-  const clearInventoryCsv = window.initInventoryCsv?.(page.querySelector("[data-inventory-csv]"), handleInventoryDenial);
+  const clearInventoryCsv = window.initInventoryCsv?.(page.querySelector("[data-inventory-csv]"), handleInventoryDenial,
+    () => Promise.all([loadInventory(), historyProduct ? loadInventoryHistory(historyPage) : undefined]));
 
   async function loadInventory(index = pageIndex) {
     if (content.hidden) return;

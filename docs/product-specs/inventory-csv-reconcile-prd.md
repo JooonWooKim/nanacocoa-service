@@ -2,9 +2,9 @@
 
 | 항목 | 내용 |
 | --- | --- |
-| 상태 | 로컬 구현 및 기술 검증 완료 · `main` 반영 대기 |
+| 상태 | 구현 및 기술 검증 완료 · `main` 반영 |
 | 근거 | 2026-12-05 원격 `main` `a301a8e66490c67eaf10af7de06fa180130e5005` |
-| 작업 | [이슈 #105](https://github.com/JooonWooKim/nanacocoa-service/issues/105) · `feature/105` |
+| 작업 | [이슈 #105](https://github.com/JooonWooKim/nanacocoa-service/issues/105) · [PR #106](https://github.com/JooonWooKim/nanacocoa-service/pull/106) 병합 (`56bd096`) |
 | 출시 요구사항 | [커머스 출시 PRD의 STOCK](commerce-launch-prd.md#stock--재고와-품절-출시-검증) |
 | 선행 기능 | [재고 점검 목록 PR #94](https://github.com/JooonWooKim/nanacocoa-service/pull/94) · [재고 조정 이력 PR #104](https://github.com/JooonWooKim/nanacocoa-service/pull/104) |
 
