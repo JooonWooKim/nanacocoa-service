@@ -47,7 +47,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
         end
         """;
 
-    String SHIPPING_BASE = """
+    String SHIPPING_COLUMNS = """
         select distinct o.orderId as orderId, o.status as orderStatus, s.shippedAt as shippedAt,
             o.createdAt as createdAt, o.id as internalOrderId,
             case when pending.id is not null then 'CANCELLATION_PENDING'
@@ -57,7 +57,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
                 when failed.id is not null then 'FAILED'
                 else 'UNPAID' end as paymentStatus,
         """ + SHIPPING_STATE + """
-            as shippingStatus, coalesce(s.revision, 0L) as shipmentRevision
+            as shippingStatus
+        """;
+
+    String SHIPPING_FROM = """
         from PurchaseOrder o
         left join Shipment s on s.order = o
         left join ReturnRequest returnHold on returnHold.order = o and returnHold.activeOrderId is not null
@@ -71,9 +74,11 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             and o.status = CREATED
         """;
 
-    String SHIPPING_SELECT = SHIPPING_BASE + " where (:orderNumber is null or o.orderId = :orderNumber)";
+    String SHIPPING_SELECT = SHIPPING_COLUMNS + SHIPPING_FROM + " where (:orderNumber is null or o.orderId = :orderNumber)";
 
-    @Query(SHIPPING_BASE + " where o.orderId in :orderIds")
+    @Query(SHIPPING_COLUMNS + ", coalesce(s.revision, 0L) as shipmentRevision, "
+            + "s.carrierCode as carrierCode, s.trackingNumber as trackingNumber "
+            + SHIPPING_FROM + " where o.orderId in :orderIds")
     List<CsvShippingSummary> findShippingSummaries(@Param("orderIds") List<String> orderIds);
 
     @Query(SHIPPING_SELECT + " and (:state = 'ALL' or (" + SHIPPING_STATE + ") = :state) order by o.createdAt asc, o.id asc")
@@ -85,6 +90,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     interface CsvShippingSummary extends ShippingSummary {
         long getShipmentRevision();
+        String getCarrierCode();
+        String getTrackingNumber();
     }
 
     interface ShippingSummary {
