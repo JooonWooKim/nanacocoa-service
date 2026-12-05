@@ -2701,6 +2701,7 @@ async function initInventoryPage() {
   function handleInventoryDenial(response) {
     if (response.status !== 401 && response.status !== 403) return false;
     latestRequest++;
+    clearInventoryCsv?.();
     closeInventoryHistory();
     historyButtons.clear();
     grid.replaceChildren();
@@ -2708,6 +2709,8 @@ async function initInventoryPage() {
     message.textContent = "운영자 로그인이 필요합니다.";
     return true;
   }
+
+  const clearInventoryCsv = window.initInventoryCsv?.(page.querySelector("[data-inventory-csv]"), handleInventoryDenial);
 
   async function loadInventory(index = pageIndex) {
     if (content.hidden) return;
@@ -2752,7 +2755,7 @@ async function initInventoryPage() {
     const heading = document.createElement("h2");
     heading.textContent = product.name;
     const status = document.createElement("p");
-    status.textContent = `${inventoryLabel(product)} · 판매 가능 재고 ${product.stockQuantity}개 · 결제 대기 재고 ${product.reservedQuantity}개`;
+    status.textContent = `상품 ID ${product.id} · ${inventoryLabel(product)} · 판매 가능 재고 ${product.stockQuantity}개 · 결제 대기 재고 ${product.reservedQuantity}개`;
     const label = document.createElement("label");
     label.textContent = "판매 가능 재고 ";
     const input = document.createElement("input");

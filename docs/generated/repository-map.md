@@ -17,14 +17,14 @@
 | `order` | 39 | 주문, 배송, 서버 가격 계산 |
 | `payment` | 36 | 승인, 취소, 락, 복구 |
 | `policy` | 13 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
-| `products` | 30 | 상품 목록과 이미지 저장 |
+| `products` | 32 | 상품 목록과 이미지 저장 |
 | `recovery` | 13 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
 | `support` | 12 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
 
-- 주요 Java 파일: 213
+- 주요 Java 파일: 215
 - 테스트 Java 파일: 49
 - Flyway 마이그레이션: 21
-- 정적 자원·페이지: 56
+- 정적 자원·페이지: 58
 
 ## 주요 패키지 디렉터리
 

@@ -1,6 +1,7 @@
 package com.nanacocoa.server.products.controller;
 
 import org.springframework.web.bind.annotation.PutMapping;
+import com.nanacocoa.server.products.dto.reqeust.InventoryCsvReconcileRequest;
 import com.nanacocoa.server.products.dto.reqeust.UpdateInventoryRequest;
 import com.nanacocoa.server.common.response.SuccessMessage;
 import com.nanacocoa.server.common.userdetails.UserDetailsImpl;
@@ -8,6 +9,7 @@ import com.nanacocoa.server.products.dto.reqeust.RegisterProductsRequest;
 import com.nanacocoa.server.products.dto.response.ProductsResponse;
 import com.nanacocoa.server.products.dto.response.InventoryResponse;
 import com.nanacocoa.server.products.dto.response.InventoryAdjustmentResponse;
+import com.nanacocoa.server.products.dto.response.InventoryCsvReconcileResponse;
 import com.nanacocoa.server.products.service.ProductsService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -82,6 +84,14 @@ public class ProductsController {
 			@AuthenticationPrincipal UserDetailsImpl userDetails) {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new SuccessMessage<>("재고검색성공",
 			productsService.searchInventory(q, availability, page, size, userDetails)));
+	}
+
+	@PostMapping(value = "/inventory/csv-reconcile", consumes = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<SuccessMessage<InventoryCsvReconcileResponse>> reconcileInventoryCsv(
+			@Valid @RequestBody InventoryCsvReconcileRequest request,
+			@AuthenticationPrincipal UserDetailsImpl userDetails) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new SuccessMessage<>("실재고대조성공",
+			productsService.reconcileInventoryCsv(request, userDetails)));
 	}
 
 	@GetMapping({"", "/"})

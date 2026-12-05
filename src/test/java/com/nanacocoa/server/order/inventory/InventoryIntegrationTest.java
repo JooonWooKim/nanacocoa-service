@@ -18,6 +18,7 @@ import com.nanacocoa.server.payment.pg.TossPaymentsClient;
 import com.nanacocoa.server.payment.service.PaymentRecoveryService;
 import com.nanacocoa.server.payment.service.PaymentTransactionalService;
 import com.nanacocoa.server.products.dto.reqeust.UpdateInventoryRequest;
+import com.nanacocoa.server.products.dto.response.InventoryResponse;
 import com.nanacocoa.server.products.entity.Products;
 import com.nanacocoa.server.products.entity.SaleStatus;
 import com.nanacocoa.server.products.repository.ProductsRepository;
@@ -583,6 +584,102 @@ class InventoryIntegrationTest {
         }
         jdbc.update("update members set is_admin = false where email = ?", admin.getUsername());
         mvc.perform(get(path).session(operator)).andExpect(status().isForbidden());
+    }
+
+    @Test void inventoryCsvReconcileComparesCurrentAvailableStockWithoutWriting() throws Exception {
+        var matched = product(1);
+        productsService.updateInventory(matched.getId(),
+            new UpdateInventoryRequest(3L, SaleStatus.ON_SALE, matched.getStockVersion()), admin);
+        order(matched, 3);
+        var increase = product(4);
+        var decrease = product(7);
+        var duplicate = product(9);
+        var invalidQuantity = product(5);
+        List<Long> ids = List.of(matched.getId(), increase.getId(), decrease.getId(), duplicate.getId(), invalidQuantity.getId());
+        var before = ids.stream().map(id -> InventoryResponse.from(products.findById(id).orElseThrow())).toList();
+        var beforeHistory = productsService.inventoryHistory(matched.getId(), 0, 20, admin);
+        String payload = json.writeValueAsString(Map.of("rows", List.of(
+            Map.of("rowNumber", 5, "productId", decrease.getId().toString(), "stockQuantity", "2"),
+            Map.of("rowNumber", 2, "productId", matched.getId().toString(), "stockQuantity", "0"),
+            Map.of("rowNumber", 4, "productId", increase.getId().toString(), "stockQuantity", " 6 "),
+            Map.of("rowNumber", 6, "productId", Long.toString(Long.MAX_VALUE), "stockQuantity", "1000000000"),
+            Map.of("rowNumber", 7, "productId", duplicate.getId().toString(), "stockQuantity", "9"),
+            Map.of("rowNumber", 8, "productId", "00" + duplicate.getId(), "stockQuantity", "invalid"),
+            Map.of("rowNumber", 9, "productId", "9223372036854775808", "stockQuantity", "0"),
+            Map.of("rowNumber", 10, "productId", invalidQuantity.getId().toString(), "stockQuantity", "1000000001")
+        )));
+        String path = "/api/products/inventory/csv-reconcile";
+        var operator = session(admin);
+        var response = mvc.perform(post(path).session(operator).with(csrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.data.counts.MATCHED").value(1))
+            .andExpect(jsonPath("$.data.counts.MISMATCHED").value(2))
+            .andExpect(jsonPath("$.data.counts.PRODUCT_NOT_FOUND").value(1))
+            .andExpect(jsonPath("$.data.counts.DUPLICATE_PRODUCT").value(2))
+            .andExpect(jsonPath("$.data.counts.INVALID_FIELDS").value(2))
+            .andExpect(jsonPath("$.data.rows[*].rowNumber").value(org.hamcrest.Matchers.contains(2, 4, 5, 6, 7, 8, 9, 10)))
+            .andExpect(jsonPath("$.data.rows[0].currentStockQuantity").value("0"))
+            .andExpect(jsonPath("$.data.rows[0].difference").value("0"))
+            .andExpect(jsonPath("$.data.rows[1].difference").value("2"))
+            .andExpect(jsonPath("$.data.rows[2].difference").value("-5"))
+            .andExpect(jsonPath("$.data.rows[3].productId").value(Long.toString(Long.MAX_VALUE)))
+            .andExpect(jsonPath("$.data.rows[3].stockQuantity").value("1000000000"))
+            .andExpect(jsonPath("$.data.rows[3].status").value("PRODUCT_NOT_FOUND"))
+            .andExpect(jsonPath("$.data.rows[4].currentStockQuantity").doesNotExist())
+            .andExpect(jsonPath("$.data.rows[5].status").value("DUPLICATE_PRODUCT"))
+            .andExpect(jsonPath("$.data.rows[5].productId").value(duplicate.getId().toString()))
+            .andExpect(jsonPath("$.data.rows[6].reason").value("INVALID_PRODUCT_ID"))
+            .andExpect(jsonPath("$.data.rows[7].reason").value("INVALID_STOCK_QUANTITY"))
+            .andReturn().getResponse();
+        assertThat(response.getContentAsString()).doesNotContain("9223372036854775808", "1000000001", "\"invalid\"");
+        assertThat(ids.stream().map(id -> InventoryResponse.from(products.findById(id).orElseThrow())).toList())
+            .isEqualTo(before);
+        stock(matched, 0, 3);
+        assertThat(productsService.inventoryHistory(matched.getId(), 0, 20, admin)).isEqualTo(beforeHistory);
+
+        productsService.updateInventory(increase.getId(),
+            new UpdateInventoryRequest(6L, SaleStatus.STOPPED, increase.getStockVersion()), admin);
+        mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.rows[1].currentStockQuantity").value("6"))
+            .andExpect(jsonPath("$.data.rows[1].status").value("MATCHED"));
+    }
+
+    @Test void inventoryCsvReconcileChecksCsrfAndCurrentDatabasePermission() throws Exception {
+        String path = "/api/products/inventory/csv-reconcile";
+        String payload = "{\"rows\":[{\"rowNumber\":2,\"productId\":\"1\",\"stockQuantity\":\"0\"}]}";
+        var operator = session(admin);
+        mvc.perform(post(path).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.data").doesNotExist());
+        mvc.perform(post(path).session(session(buyer)).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.data").doesNotExist());
+        mvc.perform(get("/api/auth/csrf").session(operator)).andExpect(status().isOk());
+        mvc.perform(post(path).session(operator).header("X-CSRF-TOKEN", "bad")
+                .contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CSRF_INVALID"));
+        jdbc.update("update members set is_admin = false where email = ?", admin.getUsername());
+        mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    @Test void inventoryCsvReconcileValidatesRequestShapeAndLimits() throws Exception {
+        String path = "/api/products/inventory/csv-reconcile";
+        var operator = session(admin);
+        var rows = java.util.stream.IntStream.rangeClosed(2, 102)
+            .mapToObj(line -> Map.of("rowNumber", line, "productId", "", "stockQuantity", "")).toList();
+        for (String payload : List.of("{", "{}", "{\"rows\":[]}", "{\"rows\":[null]}",
+                "{\"rows\":[{\"rowNumber\":1}]}", "{\"rows\":[{\"rowNumber\":2.0}]}",
+                "{\"rows\":[{\"rowNumber\":2},{\"rowNumber\":2}]}",
+                "{\"rows\":[{\"rowNumber\":2,\"productId\":9223372036854775807}]}",
+                "{\"rows\":[{\"rowNumber\":2,\"stockQuantity\":\"" + "0".repeat(65) + "\"}]}",
+                json.writeValueAsString(Map.of("rows", rows)))) {
+            mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON_01"));
+        }
+        mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("rows", rows.subList(0, 100)))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.counts.INVALID_FIELDS").value(100))
+            .andExpect(jsonPath("$.data.rows[99].rowNumber").value(101));
     }
 
     @Test void inventoryAdjustmentHistoryKeepsManualChangesAndChecksCurrentPermissions() throws Exception {

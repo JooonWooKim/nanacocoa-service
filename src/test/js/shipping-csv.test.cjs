@@ -4,6 +4,7 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 const context = vm.createContext({});
+vm.runInContext(fs.readFileSync("src/main/resources/static/csv.js", "utf8"), context);
 vm.runInContext(fs.readFileSync("src/main/resources/static/shipping-csv.js", "utf8"), context);
 
 test("reads UTF-8 BOM, reordered quoted headers, CRLF, leading zeroes and physical row numbers", () => {
