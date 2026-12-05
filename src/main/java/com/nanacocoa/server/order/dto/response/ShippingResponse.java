@@ -21,7 +21,7 @@ public final class ShippingResponse {
         ORDER_NOT_FOUND, ON_HOLD, ALREADY_SHIPPED, NOT_READY
     }
 
-    public record CsvRow(int rowNumber, String orderId, CsvStatus status) {}
+    public record CsvRow(int rowNumber, String orderId, CsvStatus status, Long revision) {}
     public record CsvCheck(List<CsvRow> rows, long passedCount, long reviewCount) {}
 
     public record CarrierOption(String code, String name) {}
