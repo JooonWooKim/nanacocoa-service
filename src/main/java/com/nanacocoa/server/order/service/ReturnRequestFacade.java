@@ -25,6 +25,9 @@ public class ReturnRequestFacade {
     public ReturnResponse.Page list(String orderId, String type, String status, String page, UserDetailsImpl user) {
         return requests.list(orderId, type, status, page(page), user);
     }
+    public ReturnResponse.WorkQueue workQueue(String stage, String page, UserDetailsImpl user) {
+        return requests.workQueue(stage, page(page), user);
+    }
     public ReturnResponse.Detail get(String id, UserDetailsImpl user) { return get(identifier(id), user); }
     public ReturnResponse.Detail action(String id, ReturnActionRequest input, UserDetailsImpl user) {
         return action(identifier(id), input, user);

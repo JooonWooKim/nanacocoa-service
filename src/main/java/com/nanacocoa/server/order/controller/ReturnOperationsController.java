@@ -24,6 +24,13 @@ public class ReturnOperationsController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
             .body(new SuccessMessage<>("취소·반품 운영 목록 조회 성공", returns.list(orderId, type, status, page, user)));
     }
+    @GetMapping("/work-queue")
+    public ResponseEntity<SuccessMessage<ReturnResponse.WorkQueue>> workQueue(
+            @RequestParam(required = false) String stage, @RequestParam(defaultValue = "0") String page,
+            @AuthenticationPrincipal UserDetailsImpl user) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .body(new SuccessMessage<>("취소·반품 대기 작업함 조회 성공", returns.workQueue(stage, page, user)));
+    }
     @GetMapping("/{id}")
     public ResponseEntity<SuccessMessage<ReturnResponse.Detail>> get(@PathVariable String id,
             @AuthenticationPrincipal UserDetailsImpl user) {

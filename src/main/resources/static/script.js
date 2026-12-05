@@ -589,10 +589,12 @@ function returnOperationsLoginReturnUrl() {
     target.set("orderId", orderId);
   }
   for (const [key, values] of [["type", ["CANCELLATION", "RETURN"]],
-      ["status", ["REQUESTED", "APPROVED", "REJECTED", "COLLECTING", "RECEIVED", "INSPECTED"]]]) {
+      ["status", ["REQUESTED", "APPROVED", "REJECTED", "COLLECTING", "RECEIVED", "INSPECTED"]],
+      ["stage", ["REVIEW", "COLLECTION", "INSPECTION"]]]) {
     const value = params.get(key);
     if (value) { if (!values.includes(value)) return null; target.set(key, value); }
   }
+  if (target.has("stage") && ["orderId", "type", "status"].some(key => target.has(key))) return null;
   return `returns.html?${target}`;
 }
 

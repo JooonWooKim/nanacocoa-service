@@ -109,7 +109,9 @@ test("form suppresses a second submission and retains an identical retry key", a
 test("admin route strips unknown destinations and rejects invalid identifiers and filters", () => {
   const h = harness();
   assert.equal(h.returnOperationsLocation(new URLSearchParams("id=1&target=https://evil.test")).toString(), "page=0&id=1");
-  for (const raw of ["id=0", "id=9223372036854775808", "page=-1", "type=OTHER", "status=OTHER"])
+  assert.equal(h.returnOperationsLocation(new URLSearchParams("stage=INSPECTION&page=2&id=15")).toString(),
+    "page=2&id=15&stage=INSPECTION");
+  for (const raw of ["id=0", "id=9223372036854775808", "page=-1", "type=OTHER", "status=OTHER", "stage=OTHER", "stage=REVIEW&status=APPROVED"])
     assert.equal(h.returnOperationsLocation(new URLSearchParams(raw)), null);
 });
 test("CSRF and lost-response guidance require a read before another explicit action", () => {
@@ -124,6 +126,10 @@ test("login return accepts only the fixed operations page", () => {
   vm.createContext(h);
   vm.runInContext(script.slice(script.indexOf("function returnOperationsLoginReturnUrl()"), script.indexOf("function initLoginPage()")), h);
   assert.equal(h.returnOperationsLoginReturnUrl(), "returns.html?page=0&id=1");
+  h.location.search = "?return=returns&stage=COLLECTION&page=3&id=12";
+  assert.equal(h.returnOperationsLoginReturnUrl(), "returns.html?page=3&id=12&stage=COLLECTION");
+  h.location.search = "?return=returns&stage=UNKNOWN";
+  assert.equal(h.returnOperationsLoginReturnUrl(), null);
   h.location.search = "?return=returns&id=9223372036854775808";
   assert.equal(h.returnOperationsLoginReturnUrl(), null);
 });

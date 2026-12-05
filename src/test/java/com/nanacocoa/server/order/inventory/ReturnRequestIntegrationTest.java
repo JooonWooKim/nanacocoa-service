@@ -129,6 +129,60 @@ class ReturnRequestIntegrationTest {
         assertThatThrownBy(call).isInstanceOfSatisfying(NanacocoaException.class,
             e -> assertThat(e.getErrorCode()).isEqualTo(RETURN_CONFLICT));
     }
+    @Test void workQueueGroupsAndPaginatesOlderRequestsWithoutEnablingActions() throws Exception {
+        String endpoint = "/api/admin/return-requests/work-queue";
+        var adminSession = session(admin);
+        mvc.perform(get(endpoint)).andExpect(status().isUnauthorized());
+        mvc.perform(get(endpoint).session(session(buyer))).andExpect(status().isForbidden());
+        var before = returns.workQueue(null, "0", admin).counts();
+        var oldest = new ArrayList<Long>();
+        for (int i = 0; i < 21; i++) {
+            long id = submit(paid(), ReturnRequest.Type.CANCELLATION);
+            jdbc.update("update return_requests set created_at = ? where id = ?", LocalDateTime.of(2020, 1, 1, 0, 0), id);
+            oldest.add(id);
+        }
+        var collect = paid(); ship(collect);
+        long collectId = submit(collect, ReturnRequest.Type.RETURN); action(collectId, APPROVE);
+        var receive = paid(); ship(receive);
+        long receiveId = submit(receive, ReturnRequest.Type.RETURN);
+        action(receiveId, APPROVE); action(receiveId, COLLECT);
+        var returned = paid(); ship(returned);
+        long returnedId = submit(returned, ReturnRequest.Type.RETURN);
+        action(returnedId, APPROVE); action(returnedId, COLLECT); action(returnedId, RECEIVE);
+        long approvedCancellation = submit(paid(), ReturnRequest.Type.CANCELLATION);
+        action(approvedCancellation, APPROVE);
+        long rejected = submit(paid(), ReturnRequest.Type.CANCELLATION); action(rejected, REJECT);
+        inspect(submit(paid(), ReturnRequest.Type.CANCELLATION));
+
+        policy.setEnabled(false);
+        mvc.perform(get(endpoint).session(adminSession).param("stage", "REVIEW"))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.data.counts.REVIEW").value(before.get("REVIEW") + 21))
+            .andExpect(jsonPath("$.data.counts.COLLECTION").value(before.get("COLLECTION") + 2))
+            .andExpect(jsonPath("$.data.counts.INSPECTION").value(before.get("INSPECTION") + 2))
+            .andExpect(jsonPath("$.data.items.length()").value(20))
+            .andExpect(jsonPath("$.data.items[0].id").value(oldest.get(0)))
+            .andExpect(jsonPath("$.data.items[19].id").value(oldest.get(19)))
+            .andExpect(jsonPath("$.data.items[0].actions").doesNotExist())
+            .andExpect(jsonPath("$.data.items[0].reason").doesNotExist())
+            .andExpect(jsonPath("$.data.hasNext").value(true));
+        mvc.perform(get(endpoint).session(adminSession).param("stage", "REVIEW").param("page", "1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].id").value(oldest.get(20)));
+        assertThat(returns.workQueue("COLLECTION", "0", admin).items())
+            .extracting(ReturnResponse.WorkItem::id).contains(collectId, receiveId);
+        assertThat(returns.workQueue("INSPECTION", "0", admin).items())
+            .extracting(ReturnResponse.WorkItem::id).contains(approvedCancellation, returnedId);
+        mvc.perform(get("/api/admin/return-requests/" + oldest.get(0)).session(adminSession))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.actions").isEmpty());
+        assertThatThrownBy(() -> action(oldest.get(0), APPROVE)).isInstanceOfSatisfying(NanacocoaException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(RETURN_POLICY_UNAVAILABLE));
+        mvc.perform(get(endpoint).session(adminSession).param("stage", "UNKNOWN")).andExpect(status().isBadRequest());
+        mvc.perform(get(endpoint).session(adminSession).param("page", "107374183")).andExpect(status().isBadRequest());
+        jdbc.update("update members set is_admin=false where email=?", admin.getUsername());
+        mvc.perform(get(endpoint).session(adminSession)).andExpect(status().isForbidden());
+        verifyNoInteractions(provider);
+    }
+
     @Test void policyDisabledBlocksNewRequestsAndActionsButAllowsReadsAndOwnedReplay() {
         var p = paid(); policy.setEnabled(false);
         assertThat(returns.ownedView(p.order().getOrderId(), buyer).allowedTypes()).isEmpty();
