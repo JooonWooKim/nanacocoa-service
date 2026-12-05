@@ -586,6 +586,121 @@ class InventoryIntegrationTest {
         mvc.perform(get(path).session(operator)).andExpect(status().isForbidden());
     }
 
+    @Test void inventoryActivationCandidatesFilterAndPageWithCurrentDatabasePermission() throws Exception {
+        var first = product(3);
+        var second = product(5);
+        var active = product(7);
+        var empty = product(0);
+        var reservedOnly = product(2);
+        String term = "activate-%_" + UUID.randomUUID();
+        for (var item : List.of(first, second, active, empty, reservedOnly)) {
+            item.setName(term + "-" + item.getId());
+            item.setCreatedAt(LocalDateTime.of(2026, 1, 1, 0, 0));
+            products.saveAndFlush(item);
+        }
+        order(reservedOnly, 2);
+        stopSale(first);
+        var secondStopped = stopSale(second);
+        stopSale(empty);
+        stopSale(reservedOnly);
+
+        String path = "/api/products/inventory/activation-candidates";
+        var operator = session(admin);
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).session(session(buyer))).andExpect(status().isForbidden());
+        mvc.perform(get(path).session(operator).param("q", " " + term.toUpperCase(Locale.ROOT) + " ").param("size", "1"))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.data.totalElements").value(2)).andExpect(jsonPath("$.data.totalPages").value(2))
+            .andExpect(jsonPath("$.data.items[0].productId").value(second.getId().toString()))
+            .andExpect(jsonPath("$.data.items[0].stockQuantity").value("5"))
+            .andExpect(jsonPath("$.data.items[0].stockVersion").value(Long.toString(secondStopped.stockVersion())));
+        mvc.perform(get(path).session(operator).param("q", term).param("size", "1").param("page", "1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].productId").value(first.getId().toString()));
+        mvc.perform(get(path).session(operator).param("size", "101")).andExpect(status().isBadRequest());
+        mvc.perform(get(path).session(operator).param("page", "-1")).andExpect(status().isBadRequest());
+        stock(reservedOnly, 0, 2);
+        jdbc.update("update members set is_admin = false where email = ?", admin.getUsername());
+        mvc.perform(get(path).session(operator)).andExpect(status().isForbidden());
+    }
+
+    @Test void inventoryActivationEnforcesVersionAndPermissionWithoutChangingQuantities() throws Exception {
+        var candidate = product(6);
+        order(candidate, 2);
+        var stopped = stopSale(candidate);
+        var operator = session(admin);
+        String path = "/api/products/" + candidate.getId() + "/inventory/activate";
+        String body = "{\"expectedVersion\":\"" + stopped.stockVersion() + "\"}";
+        mvc.perform(get("/api/products/" + candidate.getId())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.availability").value("STOPPED"));
+        assertThatThrownBy(() -> order(candidate, 1)).isInstanceOf(NanacocoaException.class);
+
+        mvc.perform(post(path).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post(path).session(session(buyer)).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(operator).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CSRF_INVALID"));
+        mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isBadRequest());
+        var updated = productsService.updateInventory(candidate.getId(),
+            new UpdateInventoryRequest(5L, SaleStatus.STOPPED, stopped.stockVersion()), admin);
+        mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PRODUCTS_07"));
+        String current = "{\"expectedVersion\":\"" + updated.stockVersion() + "\"}";
+        mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(current))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.data.availability").value("ON_SALE"))
+            .andExpect(jsonPath("$.data.stockQuantity").value(5)).andExpect(jsonPath("$.data.reservedQuantity").value(2));
+        stock(candidate, 5, 2);
+        var actual = products.findById(candidate.getId()).orElseThrow();
+        assertThatThrownBy(() -> productsService.activateInventorySale(candidate.getId(), actual.getStockVersion(), admin))
+            .isInstanceOfSatisfying(NanacocoaException.class, e -> assertThat(e.getErrorCode()).isEqualTo(STOCK_CONFLICT));
+        var empty = product(0);
+        var emptyStopped = stopSale(empty);
+        assertThatThrownBy(() -> productsService.activateInventorySale(empty.getId(), emptyStopped.stockVersion(), admin))
+            .isInstanceOfSatisfying(NanacocoaException.class, e -> assertThat(e.getErrorCode()).isEqualTo(STOCK_CONFLICT));
+        var history = productsService.inventoryHistory(candidate.getId(), 0, 20, admin);
+        assertThat(history.totalElements()).isEqualTo(3);
+        assertThat(history.items().get(0).previousSaleStatus()).isEqualTo(SaleStatus.STOPPED);
+        assertThat(history.items().get(0).newSaleStatus()).isEqualTo(SaleStatus.ON_SALE);
+        assertThat(history.items().get(0).previousStockQuantity()).isEqualTo(5);
+        assertThat(history.items().get(0).newStockQuantity()).isEqualTo(5);
+        mvc.perform(get("/api/products/" + candidate.getId())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.availability").value("ON_SALE"));
+        order(candidate, 1);
+        stock(candidate, 4, 3);
+
+        jdbc.update("update members set is_admin = false where email = ?", admin.getUsername());
+        mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(current))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test void concurrentInventoryActivationWritesExactlyOneHistoryEntry() throws Exception {
+        var candidate = product(4);
+        var stopped = stopSale(candidate);
+        var successes = new AtomicInteger();
+        Runnable activate = () -> {
+            try {
+                productsService.activateInventorySale(candidate.getId(), stopped.stockVersion(), admin);
+                successes.incrementAndGet();
+            } catch (NanacocoaException e) {
+                assertThat(e.getErrorCode()).isEqualTo(STOCK_CONFLICT);
+            }
+        };
+        parallel(activate, activate);
+        assertThat(successes.get()).isEqualTo(1);
+        stock(candidate, 4, 0);
+        var history = productsService.inventoryHistory(candidate.getId(), 0, 20, admin);
+        assertThat(history.totalElements()).isEqualTo(2);
+        assertThat(history.items()).filteredOn(item -> item.newSaleStatus() == SaleStatus.ON_SALE).hasSize(1);
+    }
+
+    private InventoryResponse stopSale(Products product) {
+        var current = products.findById(product.getId()).orElseThrow();
+        return productsService.updateInventory(current.getId(),
+            new UpdateInventoryRequest(current.getStockQuantity(), SaleStatus.STOPPED, current.getStockVersion()), admin);
+    }
+
     @Test void inventoryCsvReconcileComparesCurrentAvailableStockWithoutWriting() throws Exception {
         var matched = product(1);
         productsService.updateInventory(matched.getId(),

@@ -2703,19 +2703,22 @@ async function initInventoryPage() {
   function handleInventoryDenial(response) {
     if (response.status !== 401 && response.status !== 403) return false;
     latestRequest++;
-    const interrupted = clearInventoryCsv?.();
+    const csvInterrupted = clearInventoryCsv?.();
+    const activationInterrupted = saleActivation?.clear();
     closeInventoryHistory();
     historyButtons.clear();
     grid.replaceChildren();
     content.hidden = true;
-    message.textContent = interrupted
+    message.textContent = csvInterrupted || activationInterrupted
       ? "운영자 로그인이 필요합니다. 저장을 중단했습니다. 다시 로그인해 재고와 조정 이력을 확인해 주세요."
       : "운영자 로그인이 필요합니다.";
     return true;
   }
 
-  const clearInventoryCsv = window.initInventoryCsv?.(page.querySelector("[data-inventory-csv]"), handleInventoryDenial,
-    () => Promise.all([loadInventory(), historyProduct ? loadInventoryHistory(historyPage) : undefined]));
+  const refreshInventoryDetails = () => Promise.all([loadInventory(), historyProduct ? loadInventoryHistory(historyPage) : undefined]);
+  const clearInventoryCsv = window.initInventoryCsv?.(page.querySelector("[data-inventory-csv]"), handleInventoryDenial, refreshInventoryDetails);
+  const saleActivation = window.initInventorySaleActivation?.(page.querySelector("[data-inventory-activation]"),
+    handleInventoryDenial, refreshInventoryDetails);
 
   async function loadInventory(index = pageIndex) {
     if (content.hidden) return;
@@ -2846,7 +2849,7 @@ async function initInventoryPage() {
     finally { button.disabled = false; }
   });
   message.textContent = "";
-  await loadInventory();
+  await Promise.all([loadInventory(), saleActivation?.load()]);
 }
 initInventoryPage();
 

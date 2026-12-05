@@ -5,7 +5,7 @@ const vm = require("node:vm");
 
 function loadInventoryCsv() {
   const context = vm.createContext({AbortController, TextDecoder});
-  for (const script of ["csv.js", "inventory-csv.js"]) {
+  for (const script of ["csv.js", "inventory-change.js", "inventory-csv.js"]) {
     vm.runInContext(fs.readFileSync(`src/main/resources/static/${script}`, "utf8"), context);
   }
   return context;

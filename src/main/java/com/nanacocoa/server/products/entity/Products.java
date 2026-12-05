@@ -81,12 +81,24 @@ public class Products {
 	public void updateInventory(long quantity, SaleStatus status, long expectedVersion) {
 		if (quantity < 0 || quantity > 1_000_000_000L || status == null) throw new NanacocoaException(
 			ErrorCode.INVALID_REQUEST);
-		if (stockVersion != expectedVersion) throw new NanacocoaException(
-			ErrorCode.STOCK_CONFLICT);
+		verifyStockVersion(expectedVersion);
 		boolean previouslyAvailable = isPurchasable();
 		stockQuantity = quantity;
 		saleStatus = status;
 		recordAvailabilityChange(previouslyAvailable);
+	}
+
+	public void activateSale(long expectedVersion) {
+		verifyStockVersion(expectedVersion);
+		if (saleStatus != SaleStatus.STOPPED || stockQuantity <= 0) {
+			throw new NanacocoaException(ErrorCode.STOCK_CONFLICT);
+		}
+		saleStatus = SaleStatus.ON_SALE;
+		recordAvailabilityChange(false);
+	}
+
+	private void verifyStockVersion(long expectedVersion) {
+		if (stockVersion != expectedVersion) throw new NanacocoaException(ErrorCode.STOCK_CONFLICT);
 	}
 
 	public void reserve(int quantity) {

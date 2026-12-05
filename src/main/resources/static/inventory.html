@@ -53,6 +53,37 @@
 </form>
 </dialog>
 </section>
+<section class="inventory-card inventory-sale-activation" aria-labelledby="inventory-sale-activation-title" data-inventory-activation>
+<h2 id="inventory-sale-activation-title">상품 판매 활성화</h2>
+<p>판매 가능 수량이 있는 판매 중지 상품입니다. 판매 승인을 확인한 상품을 선택해 주세요.</p>
+<form>
+<label>활성화 대상 상품명 <input type="search" name="q" maxlength="255"></label>
+<button type="submit">대상 검색</button>
+<button type="button" data-activation-refresh>대상 새로고침</button>
+</form>
+<p role="status" data-activation-message></p>
+<div class="inventory-activation-results" role="region" aria-label="판매 활성화 대상 상품" tabindex="0" hidden>
+<table>
+<thead><tr><th scope="col">선택</th><th scope="col">상품 ID</th><th scope="col">상품명</th><th scope="col">판매 가능 수량</th><th scope="col">처리 결과</th></tr></thead>
+<tbody></tbody>
+</table>
+</div>
+<nav aria-label="판매 활성화 대상 페이지" data-activation-pages hidden>
+<button type="button" data-activation-previous>대상 이전 페이지</button>
+<button type="button" data-activation-next>대상 다음 페이지</button>
+</nav>
+<button type="button" data-activation-apply hidden disabled>선택 상품 활성화</button>
+<p role="status" tabindex="-1" data-activation-save-message hidden></p>
+<dialog class="inventory-csv-confirm" aria-labelledby="inventory-sale-confirm-title">
+<h3 id="inventory-sale-confirm-title">판매 활성화 확인</h3>
+<p>선택한 상품의 판매 가능 수량을 확인해 주세요.</p>
+<ul tabindex="0" aria-label="선택한 상품과 수량"></ul>
+<form method="dialog">
+<button value="cancel" autofocus>취소</button>
+<button value="confirm">선택 상품 판매 시작</button>
+</form>
+</dialog>
+</section>
 <form class="inventory-card" data-inventory-search>
 <label>상품명 <input type="search" name="q" maxlength="255"></label>
 <label>판매 상태
@@ -92,7 +123,9 @@
 </section>
 </main>
 <script src="csv.js"></script>
+<script src="inventory-change.js"></script>
 <script src="inventory-csv.js"></script>
+<script src="inventory-sale-activation.js"></script>
 <script src="script.js"></script>
 <script src="product-category-admin.js"></script>
 </body></html>

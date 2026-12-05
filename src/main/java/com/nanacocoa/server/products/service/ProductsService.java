@@ -12,6 +12,7 @@ import com.nanacocoa.server.products.dto.reqeust.RegisterProductsRequest;
 import com.nanacocoa.server.products.dto.response.ProductsResponse;
 import com.nanacocoa.server.products.dto.response.InventoryResponse;
 import com.nanacocoa.server.products.dto.response.InventoryAdjustmentResponse;
+import com.nanacocoa.server.products.dto.response.InventoryActivationCandidate;
 import com.nanacocoa.server.products.dto.response.InventoryCsvReconcileResponse;
 import com.nanacocoa.server.products.dto.response.InventoryCsvReconcileResponse.Reason;
 import com.nanacocoa.server.products.dto.response.InventoryCsvReconcileResponse.Status;
@@ -43,6 +44,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -96,12 +98,22 @@ public class ProductsService {
 	@Transactional
 	public InventoryResponse updateInventory(Long productId,
 			UpdateInventoryRequest request, UserDetailsImpl userDetails) {
+		return modifyInventory(productId, userDetails,
+			product -> product.updateInventory(request.stockQuantity(), request.saleStatus(), request.expectedVersion()));
+	}
+
+	@Transactional
+	public InventoryResponse activateInventorySale(Long productId, long expectedVersion, UserDetailsImpl userDetails) {
+		return modifyInventory(productId, userDetails, product -> product.activateSale(expectedVersion));
+	}
+
+	private InventoryResponse modifyInventory(Long productId, UserDetailsImpl userDetails, Consumer<Products> change) {
 		Member operator = requireInventoryAdmin(userDetails);
 		Products product = productsRepository.findByIdForUpdate(productId)
 			.orElseThrow(() -> new NanacocoaException(NOT_FOUND_PRODUCTS));
 		long previousStock = product.getStockQuantity();
 		var previousStatus = product.getSaleStatus();
-		product.updateInventory(request.stockQuantity(), request.saleStatus(), request.expectedVersion());
+		change.accept(product);
 		restockEvents.recordIfAvailable(product, previousStock);
 		if (previousStock != product.getStockQuantity() || previousStatus != product.getSaleStatus()) {
 			inventoryAdjustments.save(new InventoryAdjustment(product, operator.getId(), previousStock,
@@ -122,15 +134,33 @@ public class ProductsService {
 	public InventoryResponse.InventoryPage searchInventory(String query, String availability, int page, int size,
 			UserDetailsImpl userDetails) {
 		requireInventoryAdmin(userDetails);
-		String term = query.strip().toLowerCase(Locale.ROOT);
-		if (term.length() > 255 || size < 1 || size > 100 || page < 0 || (long) page * size > Integer.MAX_VALUE
-				|| availability != null && !Set.of("ON_SALE", "SOLD_OUT", "STOPPED").contains(availability)) {
+		String term = inventorySearchTerm(query, page, size);
+		if (availability != null && !Set.of("ON_SALE", "SOLD_OUT", "STOPPED").contains(availability)) {
 			throw new NanacocoaException(INVALID_REQUEST);
 		}
 		var result = productsRepository.searchInventory(term, availability, PageRequest.of(page, size))
 			.map(InventoryResponse::from);
 		return new InventoryResponse.InventoryPage(result.getContent(), page, size,
 			result.getTotalElements(), result.getTotalPages());
+	}
+
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public InventoryActivationCandidate.CandidatePage inventoryActivationCandidates(String query, int page, int size,
+			UserDetailsImpl userDetails) {
+		requireInventoryAdmin(userDetails);
+		String term = inventorySearchTerm(query, page, size);
+		var result = productsRepository.findActivationCandidates(term, PageRequest.of(page, size))
+			.map(InventoryActivationCandidate::from);
+		return new InventoryActivationCandidate.CandidatePage(result.getContent(), page, size,
+			result.getTotalElements(), result.getTotalPages());
+	}
+
+	private static String inventorySearchTerm(String query, int page, int size) {
+		String term = query.strip().toLowerCase(Locale.ROOT);
+		if (term.length() > 255 || size < 1 || size > 100 || page < 0 || (long) page * size > Integer.MAX_VALUE) {
+			throw new NanacocoaException(INVALID_REQUEST);
+		}
+		return term;
 	}
 
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
