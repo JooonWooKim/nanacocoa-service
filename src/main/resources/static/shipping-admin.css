@@ -1,0 +1,76 @@
+/* Tabler classes also style native controls that are conditionally hidden. */
+[hidden] {
+  display: none !important;
+}
+
+.shipping-feedback {
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--tblr-border-color);
+}
+
+.shipping-feedback:has(#shipping-message:empty):has(#shipping-retry[hidden]):has(#shipping-login[hidden]) {
+  padding: 0;
+  border: 0;
+}
+
+.shipping-feedback .btn {
+  margin-top: 0.5rem;
+}
+
+.shipping-detail {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(100%, 36rem);
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--tblr-body-color);
+  background: var(--tblr-bg-surface);
+  border: 0;
+  box-shadow: var(--tblr-box-shadow-lg);
+}
+
+.shipping-detail[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.shipping-detail::backdrop {
+  background: rgb(24 36 51 / 44%);
+}
+
+.shipping-detail .offcanvas-header,
+.shipping-detail .offcanvas-body {
+  padding: 1.25rem;
+}
+
+.shipping-detail .offcanvas-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.shipping-detail .shipping-feedback {
+  padding: 0 0 1rem;
+  border: 0;
+}
+
+.shipping-fields {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) minmax(0, 2fr);
+  gap: 0.5rem 1rem;
+  margin: 0;
+}
+
+.shipping-fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.shipping-history > li + li {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--tblr-border-color);
+}
