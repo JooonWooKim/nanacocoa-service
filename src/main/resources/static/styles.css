@@ -2497,6 +2497,11 @@ textarea.product-register-input {
 .payment-operations-page button:hover { background: #f5f1ed; }
 .payment-operations-page button:disabled { opacity: .5; cursor: not-allowed; }
 .payment-operations-page button:focus-visible { outline: 2px solid #292323; outline-offset: 3px; }
+#operations-overview { margin-block: 20px; }
+.operations-overview-scroll { overflow-x: auto; }
+.operations-overview-scroll table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+.operations-overview-scroll :is(th, td) { padding: 8px 12px; border-bottom: 1px solid #d5d1ca; text-align: left; }
+.operations-overview-scroll button { margin: 0; padding-inline: 12px; }
 #operations-message { min-height: auto; margin: 20px 0; padding: 20px; text-align: left; }
 #operations-message:empty { display: none; }
 #operations-content > button { margin-block: 16px; }

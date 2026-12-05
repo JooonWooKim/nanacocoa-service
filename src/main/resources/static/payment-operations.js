@@ -1,6 +1,9 @@
 (() => {
   const endpoint = "/api/admin/payment-operations";
   const search = document.getElementById("operations-search");
+  const overview = document.getElementById("operations-overview");
+  const checkedAt = document.getElementById("operations-checked-at");
+  const groups = document.getElementById("operations-retry-groups");
   const message = document.getElementById("operations-message");
   const content = document.getElementById("operations-content");
   const retry = document.getElementById("operations-retry");
@@ -55,34 +58,71 @@
       ["상태", label(row.status)], ["대기 시작", time(row.createdAt)],
       ["재시도 횟수", row.retryCount], ["복구 예정", time(row.nextRetryAt)]];
   }
+
+  function delay(seconds) {
+    if (seconds === null) return "없음";
+    if (seconds >= 86400) return `${Math.floor(seconds / 86400)}일 ${Math.floor(seconds % 86400 / 3600)}시간`;
+    if (seconds >= 3600) return `${Math.floor(seconds / 3600)}시간 ${Math.floor(seconds % 3600 / 60)}분`;
+    if (seconds >= 60) return `${Math.floor(seconds / 60)}분 ${seconds % 60}초`;
+    return `${seconds}초`;
+  }
+
+  function renderOverview(data) {
+    checkedAt.textContent = `기준 시각 ${time(data.checkedAt).slice(0, 19)}`;
+    for (const group of data.groups) {
+      const row = element(groups, "tr");
+      const title = element(row, "th", `${label(group.kind)} (${group.due + group.scheduled + group.unscheduled}건)`);
+      title.scope = "row";
+      for (const [filter, name, count] of [["DUE", "도래", group.due], ["SCHEDULED", "예정", group.scheduled],
+        ["UNSCHEDULED", "미지정", group.unscheduled]]) {
+        const cell = element(row, "td");
+        if (count === 0) { cell.textContent = "0건"; continue; }
+        const select = button(cell, `${count}건`, () => {
+          if (busy) return;
+          state = new URLSearchParams({kind: group.kind, retryState: filter, page: "0", size: state.get("size")});
+          load();
+        });
+        select.setAttribute("aria-label", `${label(group.kind)} ${name} ${count}건 보기`);
+      }
+      element(row, "td", delay(group.oldestDelaySeconds));
+    }
+    overview.hidden = false;
+  }
+
   async function load() {
     if (busy) return;
     pendingRead?.abort(); const request = new AbortController(); pendingRead = request;
     detail = null; content.replaceChildren(); retry.hidden = true; login.hidden = true;
+    overview.hidden = true; groups.replaceChildren(); checkedAt.textContent = "";
     message.textContent = "거래를 조회하고 있습니다.";
     history.replaceState(null, "", `payment-operations.html?${state}`);
     const destination = new URLSearchParams(state); destination.set("return", "payment-operations");
     login.href = `login.html?${destination}`;
     search.elements.kind.value = state.get("kind") || "";
+    search.elements.retryState.value = state.get("retryState") || "";
     search.elements.orderId.value = state.get("orderId") || "";
     const type = state.get("type"), id = state.get("id");
     const query = new URLSearchParams(state); query.delete("type"); query.delete("id");
     try {
-      const response = await requestAuth(type ? `${endpoint}/${type}/${id}` : `${endpoint}?${query}`,
+      const response = await requestAuth(type ? `${endpoint}/${type}/${id}` : `${endpoint}/overview?${query}`,
         { cache: "no-store", signal: request.signal });
       if (request.signal.aborted) return;
       const body = await readJson(response);
       if (request.signal.aborted) return;
       if (!response.ok) { errors(response.status, body.code); return; }
       message.textContent = "";
-      if (type) renderDetail(body.data); else renderList(body.data);
+      if (type) renderDetail(body.data);
+      else {
+        renderList(body.data.page);
+        renderOverview(body.data);
+      }
     } catch {
       if (!request.signal.aborted) errors();
     }
   }
   function renderList(data) {
     if (!data.items.length) message.textContent = "조회 조건에 맞는 미확정 거래가 없습니다.";
-    element(content, "p", `전체 ${data.totalElements}건`);
+    element(content, "p", `검색 결과 ${data.totalElements}건`);
     const list = element(content, "ul"); list.className = "order-history-list";
     for (const row of data.items) {
       const card = element(list, "li"); card.className = "mypage-card";
@@ -139,7 +179,9 @@
     event.preventDefault(); if (busy) return;
     state = new URLSearchParams({ page: "0", size: state.get("size") || "20" });
     const kind = search.elements.kind.value, orderId = search.elements.orderId.value.trim();
+    const retryState = search.elements.retryState.value;
     if (kind) state.set("kind", kind); if (orderId) state.set("orderId", orderId);
+    if (retryState) state.set("retryState", retryState);
     load();
   });
   retry.addEventListener("click", load);

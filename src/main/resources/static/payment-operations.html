@@ -6,9 +6,19 @@
 <main class="mypage-page payment-operations-page" aria-labelledby="operations-title">
 <nav class="order-history-nav"><a href="index.html">홈</a><a href="inventory.html">재고 관리</a><a href="shipping.html">배송 관리</a></nav>
 <header class="mypage-heading"><h1 id="operations-title">미확정 결제·환불 운영</h1></header>
-<p>승인 확인, 승인 보상과 취소 확인 거래를 조회합니다. 복구는 선택한 거래에만 실행됩니다.</p>
+<section id="operations-overview" class="inventory-card" aria-labelledby="operations-overview-title" hidden>
+  <h2 id="operations-overview-title">전체 미확정 거래</h2>
+  <p id="operations-checked-at"></p>
+  <div class="operations-overview-scroll" role="region" aria-label="거래 유형별 복구 현황" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">거래 유형</th><th scope="col">복구 시각 도래</th><th scope="col">복구 예정</th><th scope="col">시각 미지정</th><th scope="col">최장 지연</th></tr></thead>
+      <tbody id="operations-retry-groups"></tbody>
+    </table>
+  </div>
+</section>
 <form id="operations-search" class="inventory-card">
 <label>거래 유형 <select name="kind"><option value="">전체</option><option value="VERIFY_APPROVAL">승인 확인</option><option value="COMPENSATE_APPROVAL">승인 보상</option><option value="CANCELLATION">취소 확인</option></select></label>
+<label>복구 시각 <select name="retryState"><option value="">전체</option><option value="DUE">도래</option><option value="SCHEDULED">예정</option><option value="UNSCHEDULED">미지정</option></select></label>
 <label>주문 번호 <input name="orderId" maxlength="64" autocomplete="off"></label>
 <button type="submit">조회</button>
 </form>

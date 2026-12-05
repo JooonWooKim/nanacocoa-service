@@ -546,6 +546,9 @@ function paymentOperationsLocation(params) {
   const kind = params.get("kind");
   if (kind && !["VERIFY_APPROVAL", "COMPENSATE_APPROVAL", "CANCELLATION"].includes(kind)) return null;
   if (kind) target.set("kind", kind);
+  const retryState = params.get("retryState");
+  if (retryState && !["DUE", "SCHEDULED", "UNSCHEDULED"].includes(retryState)) return null;
+  if (retryState) target.set("retryState", retryState);
   const orderId = params.get("orderId");
   if (orderId && (orderId.length > 64 || !orderId.trim())) return null;
   if (orderId) target.set("orderId", orderId);

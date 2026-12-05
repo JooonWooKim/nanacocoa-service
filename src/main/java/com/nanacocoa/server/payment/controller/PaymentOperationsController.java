@@ -25,6 +25,16 @@ public class PaymentOperationsController {
                 .body(new SuccessMessage<>("미확정 거래 조회 성공", service.list(kind, orderId, page, size, user)));
     }
 
+    @GetMapping("/overview")
+    public ResponseEntity<SuccessMessage<PaymentOperationResponse.Overview>> overview(
+            @RequestParam(required = false) String kind, @RequestParam(required = false) String orderId,
+            @RequestParam(required = false) String retryState,
+            @RequestParam(defaultValue = "0") String page, @RequestParam(defaultValue = "20") String size,
+            @AuthenticationPrincipal UserDetailsImpl user) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new SuccessMessage<>("미확정 거래 현황 조회 성공", service.overview(kind, orderId, retryState, page, size, user)));
+    }
+
     @GetMapping("/{type}/{id}")
     public ResponseEntity<SuccessMessage<PaymentOperationResponse>> get(@PathVariable String type,
             @PathVariable String id, @AuthenticationPrincipal UserDetailsImpl user) {
