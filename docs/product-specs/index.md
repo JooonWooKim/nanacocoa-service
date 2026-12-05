@@ -71,6 +71,7 @@
 - [주문·결제 AI 장애 분석 PRD](incident-analysis-prd.md)는 [이슈 #61](https://github.com/JooonWooKim/nanacocoa-service/issues/61)의 로컬 CLI, 모의 모델, 근거 검증과 호출 한도를 정의합니다. [PR #62](https://github.com/JooonWooKim/nanacocoa-service/pull/62)로 모의 구현이 main에 반영됐으며 실제 모델 연결은 대기 중입니다.
 - [장애 분석 실제 모델 파일럿 PRD](incident-analysis-live-pilot-prd.md)는 [이슈 #63](https://github.com/JooonWooKim/nanacocoa-service/issues/63)의 합성 장애 검증, 후보·근거 검증과 전용 프로젝트 인수 기준을 정의합니다. 로컬 구현과 모의 HTTP 검증을 마쳤으며 실제 호출 인수는 대기 중입니다.
 - [운영자 취소·반품 대기 작업함 PRD](return-work-queue-prd.md)는 단계별 대기 집계와 접수 순서 탐색 기준을 정의합니다.
+- [운영자 재고 조정 이력 PRD](inventory-adjustment-history-prd.md)는 수동 조정 기록, 상품별 조회, 권한과 이행 범위를 정의합니다.
 - [운영자 재고 점검 목록 PRD](inventory-review-prd.md)는 상품명·판매 상태 검색, 페이지 이동과 재고 수정 인수 기준을 정의합니다.
 - [격리 MySQL 8.4 품질 검사 PRD](mysql-quality-gate-prd.md)는 [이슈 #54](https://github.com/JooonWooKim/nanacocoa-service/issues/54)의 로컬·GitHub 공통 실행, 이행·JPA 및 주문·재고·결제 테스트와 실패 증거 기준을 정의합니다. [PR #56](https://github.com/JooonWooKim/nanacocoa-service/pull/56)으로 main에 반영했고 병합 후 H2·MySQL 검사를 통과했습니다.
 - [기본 Compose MySQL 포트 격리 PRD](mysql-port-isolation-prd.md)는 [이슈 #73](https://github.com/JooonWooKim/nanacocoa-service/issues/73)의 기본 내부망, 로컬 디버그 오버레이와 데이터 보존 기준을 정의합니다.

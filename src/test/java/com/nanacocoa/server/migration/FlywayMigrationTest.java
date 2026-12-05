@@ -39,11 +39,51 @@ class FlywayMigrationTest {
 			statement.executeUpdate("insert into orders (order_id, member_id, total_amount, status, version, created_at, updated_at) select 'legacy-order', id, 41000, 'CREATED', 0, current_timestamp, current_timestamp from members where email = 'legacy@example.com'");
 		}
 
+		Flyway beforeInventoryHistory = Flyway.configure()
+				.dataSource(url, username, "")
+				.locations("classpath:db/migration")
+				.target("20")
+				.load();
+		assertThat(beforeInventoryHistory.migrate().migrationsExecuted).isEqualTo(17);
+
+		try (Connection connection = DriverManager.getConnection(url, username, "");
+			 Statement statement = connection.createStatement()) {
+			statement.executeUpdate("""
+					insert into products (name, price, summary, detail_title, description, created_at,
+					    stock_quantity, reserved_quantity, sale_status, availability_epoch)
+					values ('stock before audit', 41000, 'summary', 'detail', 'description', current_timestamp, 7, 2, 'ON_SALE', 2)
+					""");
+			statement.executeUpdate("""
+					insert into product_restock_events (product_id, availability_epoch, confirmed_at)
+					select id, availability_epoch, current_timestamp from products where name = 'stock before audit'
+					""");
+		}
+
 		Flyway allMigrations = Flyway.configure()
 				.dataSource(url, username, "")
 				.locations("classpath:db/migration")
 				.load();
-		assertThat(allMigrations.migrate().migrationsExecuted).isEqualTo(17);
+		assertThat(allMigrations.migrate().migrationsExecuted).isEqualTo(1);
+
+		try (Connection connection = DriverManager.getConnection(url, username, "");
+			 Statement statement = connection.createStatement();
+			 ResultSet resultSet = statement.executeQuery("""
+					select p.stock_quantity, p.reserved_quantity, p.sale_status, e.availability_epoch
+					from products p join product_restock_events e on e.product_id = p.id
+					where p.name = 'stock before audit'
+					""")) {
+			assertThat(resultSet.next()).isTrue();
+			assertThat(resultSet.getLong("stock_quantity")).isEqualTo(7);
+			assertThat(resultSet.getLong("reserved_quantity")).isEqualTo(2);
+			assertThat(resultSet.getString("sale_status")).isEqualTo("ON_SALE");
+			assertThat(resultSet.getLong("availability_epoch")).isEqualTo(2);
+		}
+		try (Connection connection = DriverManager.getConnection(url, username, "");
+			 Statement statement = connection.createStatement();
+			 ResultSet resultSet = statement.executeQuery("select count(*) from product_inventory_adjustments")) {
+			assertThat(resultSet.next()).isTrue();
+			assertThat(resultSet.getLong(1)).isZero();
+		}
 
 		try (Connection connection = DriverManager.getConnection(url, username, "");
 			 Statement statement = connection.createStatement();

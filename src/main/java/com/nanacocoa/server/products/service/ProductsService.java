@@ -9,7 +9,10 @@ import com.nanacocoa.server.products.config.RestockNotificationSettings;
 import com.nanacocoa.server.products.dto.reqeust.RegisterProductsRequest;
 import com.nanacocoa.server.products.dto.response.ProductsResponse;
 import com.nanacocoa.server.products.dto.response.InventoryResponse;
+import com.nanacocoa.server.products.dto.response.InventoryAdjustmentResponse;
+import com.nanacocoa.server.products.entity.InventoryAdjustment;
 import com.nanacocoa.server.products.entity.Products;
+import com.nanacocoa.server.products.repository.InventoryAdjustmentRepository;
 import com.nanacocoa.server.products.repository.ProductsRepository;
 import com.nanacocoa.server.products.storage.ProductImageFormat;
 import com.nanacocoa.server.products.storage.ProductImageStorage;
@@ -24,6 +27,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -43,6 +48,7 @@ public class ProductsService {
 	private final ProductDiscoveryService discovery;
 	private final RestockEventRecorder restockEvents;
 	private final RestockNotificationSettings restockSettings;
+	private final InventoryAdjustmentRepository inventoryAdjustments;
 
 	@Transactional
 	public ProductsResponse registerProducts(RegisterProductsRequest request, UserDetailsImpl userDetails) {
@@ -74,12 +80,17 @@ public class ProductsService {
 	@Transactional
 	public InventoryResponse updateInventory(Long productId,
 			UpdateInventoryRequest request, UserDetailsImpl userDetails) {
-		requireInventoryAdmin(userDetails);
+		Member operator = requireInventoryAdmin(userDetails);
 		Products product = productsRepository.findByIdForUpdate(productId)
 			.orElseThrow(() -> new NanacocoaException(NOT_FOUND_PRODUCTS));
 		long previousStock = product.getStockQuantity();
+		var previousStatus = product.getSaleStatus();
 		product.updateInventory(request.stockQuantity(), request.saleStatus(), request.expectedVersion());
 		restockEvents.recordIfAvailable(product, previousStock);
+		if (previousStock != product.getStockQuantity() || previousStatus != product.getSaleStatus()) {
+			inventoryAdjustments.save(new InventoryAdjustment(product, operator.getId(), previousStock,
+				previousStatus, LocalDateTime.now(ZoneOffset.UTC)));
+		}
 		productsRepository.flush();
 		return InventoryResponse.from(product);
 	}
@@ -106,10 +117,26 @@ public class ProductsService {
 			result.getTotalElements(), result.getTotalPages());
 	}
 
-	private void requireInventoryAdmin(UserDetailsImpl userDetails) {
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public InventoryAdjustmentResponse.HistoryPage inventoryHistory(Long productId, int page, int size,
+			UserDetailsImpl userDetails) {
+		requireInventoryAdmin(userDetails);
+		if (size < 1 || size > 100 || page < 0 || (long) page * size > Integer.MAX_VALUE) {
+			throw new NanacocoaException(INVALID_REQUEST);
+		}
+		if (!productsRepository.existsById(productId)) throw new NanacocoaException(NOT_FOUND_PRODUCTS);
+		var history = inventoryAdjustments.findByProductIdOrderByAdjustedAtDescIdDesc(productId, PageRequest.of(page, size))
+			.map(InventoryAdjustmentResponse::from);
+		return new InventoryAdjustmentResponse.HistoryPage(history.getContent(), page, size, history.getTotalElements(),
+			history.getTotalPages());
+	}
+
+	private Member requireInventoryAdmin(UserDetailsImpl userDetails) {
 		if (userDetails == null) throw new NanacocoaException(AUTHENTICATION_REQUIRED);
-		memberRepository.findByEmail(userDetails.getUsername())
-			.orElseThrow(() -> new NanacocoaException(AUTHENTICATION_REQUIRED)).checkAdmin();
+		Member member = memberRepository.findByEmail(userDetails.getUsername())
+			.orElseThrow(() -> new NanacocoaException(AUTHENTICATION_REQUIRED));
+		member.checkAdmin();
+		return member;
 	}
 
 	private void validateRegistration(RegisterProductsRequest request, UserDetailsImpl userDetails) {
