@@ -11,6 +11,7 @@ import com.nanacocoa.server.order.dto.reqeust.ShippingChangeRequest;
 import com.nanacocoa.server.order.dto.reqeust.ShippingCsvCheckRequest;
 import com.nanacocoa.server.order.dto.response.OrderItemResponse;
 import com.nanacocoa.server.order.dto.response.ShippingResponse;
+import com.nanacocoa.server.order.dto.response.ShippingResponse.CsvReconcileStatus;
 import com.nanacocoa.server.order.dto.response.ShippingResponse.CsvStatus;
 import com.nanacocoa.server.order.entity.Order;
 import com.nanacocoa.server.order.entity.OrderStatus;
@@ -33,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
+import java.util.EnumMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -85,17 +87,11 @@ public class ShippingService {
     public ShippingResponse.CsvCheck checkCsv(ShippingCsvCheckRequest request, UserDetailsImpl user) {
         requireAdmin(user);
         var rows = request.rows();
-        if (rows.stream().map(ShippingCsvCheckRequest.Row::rowNumber).distinct().count() != rows.size()) {
-            throw new NanacocoaException(INVALID_REQUEST);
-        }
-        var byOrder = rows.stream().map(ShippingCsvCheckRequest.Row::orderId).filter(this::validOrderNumber)
-                .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
-        Map<String, CsvShippingSummary> summaries = byOrder.isEmpty() ? Map.of()
-                : orders.findShippingSummaries(List.copyOf(byOrder.keySet())).stream()
-                    .collect(Collectors.toMap(ShippingSummary::getOrderId, Function.identity()));
+        var byOrder = csvOrderCounts(rows);
+        var summaries = csvShippingSummaries(byOrder);
         var results = rows.stream().map(row -> {
             String orderId = row.orderId();
-            CsvShippingSummary summary = validOrderNumber(orderId) ? summaries.get(orderId) : null;
+            CsvShippingSummary summary = orderId == null ? null : summaries.get(orderId);
             CsvStatus status = csvStatus(row, byOrder, summary);
             Long revision = status == CsvStatus.PASSED ? summary.getShipmentRevision() : null;
             return new ShippingResponse.CsvRow(row.rowNumber(), summary == null ? null : summary.getOrderId(), status, revision);
@@ -104,10 +100,59 @@ public class ShippingService {
         return new ShippingResponse.CsvCheck(results, passed, results.size() - passed);
     }
 
+    @Transactional(readOnly = true)
+    public ShippingResponse.CsvReconcile reconcileCsv(ShippingCsvCheckRequest request, UserDetailsImpl user) {
+        requireAdmin(user);
+        var rows = request.rows();
+        var byOrder = csvOrderCounts(rows);
+        var summaries = csvShippingSummaries(byOrder);
+        var counts = new EnumMap<CsvReconcileStatus, Long>(CsvReconcileStatus.class);
+        for (var status : CsvReconcileStatus.values()) counts.put(status, 0L);
+        var results = rows.stream().map(row -> {
+            var summary = row.orderId() == null ? null : summaries.get(row.orderId());
+            var shippingStatus = summary == null ? null : ShippingStatus.valueOf(summary.getShippingStatus());
+            var status = reconcileStatus(row, byOrder, summary, shippingStatus);
+            return new ShippingResponse.CsvReconcileRow(row.rowNumber(), summary == null ? null : summary.getOrderId(),
+                    shippingStatus, status);
+        }).toList();
+        results.forEach(row -> counts.merge(row.status(), 1L, Long::sum));
+        return new ShippingResponse.CsvReconcile(results, counts);
+    }
+
+    private Map<String, Long> csvOrderCounts(List<ShippingCsvCheckRequest.Row> rows) {
+        if (rows.stream().map(ShippingCsvCheckRequest.Row::rowNumber).distinct().count() != rows.size()) {
+            throw new NanacocoaException(INVALID_REQUEST);
+        }
+        return rows.stream().map(ShippingCsvCheckRequest.Row::orderId).filter(this::validOrderNumber)
+                .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+    }
+
+    private Map<String, CsvShippingSummary> csvShippingSummaries(Map<String, Long> byOrder) {
+        if (byOrder.isEmpty()) return Map.of();
+        return orders.findShippingSummaries(List.copyOf(byOrder.keySet())).stream()
+                .collect(Collectors.toMap(ShippingSummary::getOrderId, Function.identity()));
+    }
+
+    private CsvReconcileStatus reconcileStatus(ShippingCsvCheckRequest.Row row, Map<String, Long> byOrder,
+            CsvShippingSummary summary, ShippingStatus status) {
+        if (duplicateCsvOrder(row.orderId(), byOrder)) return CsvReconcileStatus.DUPLICATE_ORDER;
+        if (missingCsvFields(row) || row.carrierCode().length() > 32 || row.trackingNumber().length() > 64) {
+            return CsvReconcileStatus.INVALID_FIELDS;
+        }
+        if (summary == null) return CsvReconcileStatus.ORDER_NOT_FOUND;
+        return switch (status) {
+            case SHIPPED, DELIVERED -> row.carrierCode().equals(summary.getCarrierCode())
+                    && row.trackingNumber().equals(summary.getTrackingNumber())
+                            ? CsvReconcileStatus.MATCHED : CsvReconcileStatus.MISMATCHED;
+            case PREPARING -> CsvReconcileStatus.PREPARING;
+            case ON_HOLD -> CsvReconcileStatus.ON_HOLD;
+            default -> CsvReconcileStatus.NOT_SHIPPED;
+        };
+    }
+
     private CsvStatus csvStatus(ShippingCsvCheckRequest.Row row, Map<String, Long> byOrder, ShippingSummary summary) {
-        if (validOrderNumber(row.orderId()) && byOrder.get(row.orderId()) > 1) return CsvStatus.DUPLICATE_ORDER;
-        if (!validOrderNumber(row.orderId()) || row.carrierCode() == null || row.carrierCode().isBlank()
-                || row.trackingNumber() == null || row.trackingNumber().isBlank()) return CsvStatus.INVALID_FIELDS;
+        if (duplicateCsvOrder(row.orderId(), byOrder)) return CsvStatus.DUPLICATE_ORDER;
+        if (missingCsvFields(row)) return CsvStatus.INVALID_FIELDS;
         CsvStatus issue = trackingIssue(row.carrierCode(), row.trackingNumber());
         if (issue != null) return issue;
         if (summary == null) return CsvStatus.ORDER_NOT_FOUND;
@@ -117,6 +162,15 @@ public class ShippingService {
             case SHIPPED, DELIVERED -> CsvStatus.ALREADY_SHIPPED;
             default -> CsvStatus.NOT_READY;
         };
+    }
+
+    private boolean duplicateCsvOrder(String orderId, Map<String, Long> byOrder) {
+        return orderId != null && byOrder.getOrDefault(orderId, 0L) > 1;
+    }
+
+    private boolean missingCsvFields(ShippingCsvCheckRequest.Row row) {
+        return !validOrderNumber(row.orderId()) || row.carrierCode() == null || row.carrierCode().isBlank()
+                || row.trackingNumber() == null || row.trackingNumber().isBlank();
     }
 
     private boolean validOrderNumber(String orderNumber) {

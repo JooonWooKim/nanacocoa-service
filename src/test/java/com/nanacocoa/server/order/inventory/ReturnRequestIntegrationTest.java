@@ -274,6 +274,91 @@ class ReturnRequestIntegrationTest {
         verifyNoInteractions(provider);
     }
 
+    @Test void shippingCsvReconcileReadsCurrentTrackingWithoutChangingShipmentHistory() throws Exception {
+        var matched = paid(); ship(matched);
+        var wrongCarrier = paid(); ship(wrongCarrier);
+        var corrected = paid(); ship(corrected);
+        var archived = paid(); ship(archived);
+        var held = paid(); submit(held, ReturnRequest.Type.CANCELLATION);
+        var ready = paid();
+        var duplicate = paid();
+        String correctedId = corrected.order().getOrderId();
+        shipping.change(correctedId, new ShippingChangeRequest(ShipmentEvent.Action.CORRECT_TRACKING,
+            UUID.randomUUID(), 1L, "test", "0012345679", "합성 송장 정정", null, null), admin);
+        shipping.change(correctedId, new ShippingChangeRequest(ShipmentEvent.Action.DELIVER,
+            UUID.randomUUID(), 2L, null, null, "합성 배송 완료", null, null), admin);
+        jdbc.update("update shipments set carrier_code=? where order_id=?", "retired",
+            orderRepo.findByOrderId(archived.order().getOrderId()).orElseThrow().getId());
+
+        var product = Products.builder().name("csv-reconcile-" + UUID.randomUUID()).price(41000L)
+            .summary("summary").detailTitle("detail").description("description").build();
+        product.updateInventory(2, SaleStatus.ON_SALE, 0);
+        product = products.saveAndFlush(product);
+        var orderRequest = new CreateOrderRequest("가상 수령인", "010-0000-0000", "가상 배송지", null,
+            List.of(new OrderItemRequest(product.getId(), 1)));
+        var unpaid = orders.createOrder(orderRequest, UUID.randomUUID().toString(), null, buyer).order();
+        var canceled = orders.createOrder(orderRequest, UUID.randomUUID().toString(), null, buyer).order();
+        orders.cancelUnpaid(canceled.getOrderId(), buyer);
+
+        var rows = List.of(
+            new ShippingCsvCheckRequest.Row(2, matched.order().getOrderId(), "test", "0012345678"),
+            new ShippingCsvCheckRequest.Row(3, wrongCarrier.order().getOrderId(), "retired", "0012345678"),
+            new ShippingCsvCheckRequest.Row(4, correctedId, "test", "0012345678"),
+            new ShippingCsvCheckRequest.Row(5, archived.order().getOrderId(), "retired", "0012345678"),
+            new ShippingCsvCheckRequest.Row(7, ready.order().getOrderId(), "test", "0012345678"),
+            new ShippingCsvCheckRequest.Row(8, held.order().getOrderId(), "test", "0012345678"),
+            new ShippingCsvCheckRequest.Row(9, unpaid.getOrderId(), "test", "0012345678"),
+            new ShippingCsvCheckRequest.Row(10, canceled.getOrderId(), "test", "0012345678"),
+            new ShippingCsvCheckRequest.Row(11, "NC-not-found", "test", "0012345678"),
+            new ShippingCsvCheckRequest.Row(12, duplicate.order().getOrderId(), "test", "0012345678"),
+            new ShippingCsvCheckRequest.Row(13, duplicate.order().getOrderId(), "test", "0012345679"),
+            new ShippingCsvCheckRequest.Row(14, null, "test", "0012345678"));
+
+        String endpoint = "/api/admin/shipping/orders/csv-reconcile";
+        var payload = json.writeValueAsString(new ShippingCsvCheckRequest(rows));
+        var operator = session(admin);
+        var before = shipping.get(correctedId, admin);
+        var ordersBefore = orderRepo.count();
+        var shipmentsBefore = shipments.count();
+        long eventsBefore = jdbc.queryForObject("select count(*) from shipment_events", Long.class);
+
+        mvc.perform(post(endpoint).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post(endpoint).session(session(buyer)).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isForbidden());
+        mvc.perform(post(endpoint).session(operator).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isForbidden());
+        mvc.perform(post(endpoint).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.data.rows[*].status").value(org.hamcrest.Matchers.contains(
+                "MATCHED", "MISMATCHED", "MISMATCHED", "MATCHED", "PREPARING", "ON_HOLD",
+                "NOT_SHIPPED", "NOT_SHIPPED", "ORDER_NOT_FOUND", "DUPLICATE_ORDER", "DUPLICATE_ORDER", "INVALID_FIELDS")))
+            .andExpect(jsonPath("$.data.rows[2].shippingStatus").value("DELIVERED"))
+            .andExpect(jsonPath("$.data.rows[4].rowNumber").value(7))
+            .andExpect(jsonPath("$.data.rows[7].shippingStatus").value("CANCELED"))
+            .andExpect(jsonPath("$.data.counts.MATCHED").value(2))
+            .andExpect(jsonPath("$.data.counts.MISMATCHED").value(2))
+            .andExpect(jsonPath("$.data.rows[0].trackingNumber").doesNotExist())
+            .andExpect(jsonPath("$.data.rows[0].carrierCode").doesNotExist());
+
+        var correctedPayload = json.writeValueAsString(new ShippingCsvCheckRequest(List.of(
+            new ShippingCsvCheckRequest.Row(2, correctedId, "test", "0012345679"))));
+        mvc.perform(post(endpoint).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(correctedPayload))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.counts.MATCHED").value(1))
+            .andExpect(jsonPath("$.data.counts.MISMATCHED").value(0));
+        mvc.perform(post(endpoint).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content("{\"rows\":[]}"))
+            .andExpect(status().isBadRequest());
+
+        assertThat(shipping.get(correctedId, admin)).usingRecursiveComparison().isEqualTo(before);
+        assertThat(orderRepo.count()).isEqualTo(ordersBefore);
+        assertThat(shipments.count()).isEqualTo(shipmentsBefore);
+        assertThat(jdbc.queryForObject("select count(*) from shipment_events", Long.class)).isEqualTo(eventsBefore);
+        jdbc.update("update members set is_admin=false where email=?", admin.getUsername());
+        mvc.perform(post(endpoint).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(provider);
+    }
+
     @Test void policyDisabledBlocksNewRequestsAndActionsButAllowsReadsAndOwnedReplay() {
         var p = paid(); policy.setEnabled(false);
         assertThat(returns.ownedView(p.order().getOrderId(), buyer).allowedTypes()).isEmpty();

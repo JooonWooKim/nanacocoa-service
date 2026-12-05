@@ -29,7 +29,7 @@
           <div class="container-xl">
             <section class="card mb-3" aria-labelledby="shipping-csv-title">
               <header class="card-header">
-                <h2 id="shipping-csv-title" class="card-title">출고 송장 CSV 사전검사</h2>
+                <h2 id="shipping-csv-title" class="card-title">출고 송장 CSV</h2>
               </header>
               <form id="shipping-csv-form" class="card-body row g-3 align-items-end">
                 <div class="col-12 col-sm">
@@ -38,7 +38,10 @@
                          aria-describedby="shipping-csv-help" />
                   <div id="shipping-csv-help" class="form-hint">UTF-8 CSV · orderId, carrierCode, trackingNumber · 최대 100행</div>
                 </div>
-                <div class="col-auto"><button class="btn btn-outline-primary" type="submit">사전검사</button></div>
+                <div class="col-auto d-flex flex-wrap gap-2">
+                  <button class="btn btn-outline-primary" type="submit" value="check">사전검사</button>
+                  <button class="btn btn-outline-primary" type="submit" value="reconcile">출고 결과 대조</button>
+                </div>
               </form>
               <p id="shipping-csv-message" class="px-3 mb-2" role="status"></p>
               <div id="shipping-csv-results"></div>

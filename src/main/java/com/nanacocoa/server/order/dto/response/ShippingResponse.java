@@ -7,6 +7,7 @@ import com.nanacocoa.server.order.repository.OrderRepository.ShippingSummary;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 public final class ShippingResponse {
     private ShippingResponse() {}
@@ -23,6 +24,13 @@ public final class ShippingResponse {
 
     public record CsvRow(int rowNumber, String orderId, CsvStatus status, Long revision) {}
     public record CsvCheck(List<CsvRow> rows, long passedCount, long reviewCount) {}
+
+    public enum CsvReconcileStatus {
+        MATCHED, MISMATCHED, PREPARING, ON_HOLD, NOT_SHIPPED, ORDER_NOT_FOUND, DUPLICATE_ORDER, INVALID_FIELDS
+    }
+
+    public record CsvReconcileRow(int rowNumber, String orderId, ShippingStatus shippingStatus, CsvReconcileStatus status) {}
+    public record CsvReconcile(List<CsvReconcileRow> rows, Map<CsvReconcileStatus, Long> counts) {}
 
     public record CarrierOption(String code, String name) {}
 

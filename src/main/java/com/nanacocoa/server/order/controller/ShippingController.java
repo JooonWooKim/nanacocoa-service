@@ -42,6 +42,13 @@ public class ShippingController {
                 .body(new SuccessMessage<>("출고 송장 사전검사 완료", shippingService.checkCsv(request, user)));
     }
 
+    @PostMapping("/csv-reconcile")
+    public ResponseEntity<SuccessMessage<ShippingResponse.CsvReconcile>> reconcileCsv(
+            @Valid @RequestBody ShippingCsvCheckRequest request, @AuthenticationPrincipal UserDetailsImpl user) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new SuccessMessage<>("출고 CSV 결과 대조 완료", shippingService.reconcileCsv(request, user)));
+    }
+
     @PostMapping("/{orderId}")
     public ResponseEntity<SuccessMessage<ShippingResponse.Detail>> change(
             @PathVariable String orderId, @Valid @RequestBody ShippingChangeRequest request,

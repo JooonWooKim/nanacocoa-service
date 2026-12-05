@@ -5,6 +5,12 @@ const shippingCsvLabels = {
   ON_HOLD: "출고 보류", ALREADY_SHIPPED: "이미 출고됨", NOT_READY: "출고 준비 상태 아님",
 };
 
+const shippingCsvReconcileLabels = {
+  MATCHED: "일치", MISMATCHED: "불일치", PREPARING: "배송 준비", ON_HOLD: "출고 보류",
+  NOT_SHIPPED: "미출고", ORDER_NOT_FOUND: "주문 없음",
+  DUPLICATE_ORDER: shippingCsvLabels.DUPLICATE_ORDER, INVALID_FIELDS: shippingCsvLabels.INVALID_FIELDS,
+};
+
 function parseShippingCsv(text) {
   const lines = text.replace(/^\uFEFF/, "").split(/\r\n|\n|\r/);
   function parseLine(value, rowNumber) {
@@ -62,7 +68,7 @@ function initShippingCsv(openOrder, showAccessError, refreshOrders) {
   const input = document.getElementById("shipping-csv-file");
   const message = document.getElementById("shipping-csv-message");
   const output = document.getElementById("shipping-csv-results");
-  const submit = form.querySelector("button[type=submit]");
+  const loadButtons = form.querySelectorAll("button[type=submit]");
   const dispatchForm = document.getElementById("shipping-csv-dispatch");
   const reason = document.getElementById("shipping-csv-reason");
   const register = document.getElementById("shipping-csv-register");
@@ -74,7 +80,7 @@ function initShippingCsv(openOrder, showAccessError, refreshOrders) {
   function updateControls() {
     const busy = Boolean(dispatch);
     input.disabled = busy;
-    submit.disabled = busy || Boolean(pending);
+    for (const button of loadButtons) button.disabled = busy || Boolean(pending);
     reason.disabled = busy;
     register.disabled = busy || !eligible.some(row => row.status === "READY" && row.selection.checked);
     for (const row of eligible) {
@@ -129,33 +135,53 @@ function initShippingCsv(openOrder, showAccessError, refreshOrders) {
     if (counts.SUCCESS) refreshOrders();
   }
 
-  function render(data, inputRows) {
-    const byLine = new Map(inputRows.map(row => [row.rowNumber, row]));
-    message.textContent = `검사 통과 ${data.passedCount}건 · 확인 필요 ${data.reviewCount}건`;
+  function resultTable(label, columns) {
     const scroll = shippingElement(output, "div");
     scroll.className = "table-responsive";
     scroll.tabIndex = 0;
-    scroll.setAttribute("aria-label", "송장 사전검사 결과");
+    scroll.setAttribute("aria-label", label);
     const table = shippingElement(scroll, "table");
     table.className = "table table-vcenter card-table text-nowrap";
     const heading = shippingElement(table.createTHead(), "tr");
-    for (const label of ["선택", "행", "주문 번호", "택배사", "송장 번호", "검사 결과", "출고 결과"]) shippingElement(heading, "th", label).scope = "col";
-    const body = table.createTBody();
+    for (const column of columns) shippingElement(heading, "th", column).scope = "col";
+    return table.createTBody();
+  }
+
+  function renderOrderCell(cell, orderId, source) {
+    if (!orderId) {
+      cell.textContent = source?.orderId.slice(0, 64) || "—";
+      return;
+    }
+    const button = shippingButton(cell, orderId, () => {
+      if (!dispatch) openOrder(orderId, button);
+    });
+    button.className = "btn btn-link p-0";
+    button.setAttribute("aria-haspopup", "dialog");
+  }
+
+  function renderReconciliation(data, byLine) {
+    message.textContent = Object.entries(shippingCsvReconcileLabels)
+      .filter(([status]) => status === "MATCHED" || status === "MISMATCHED" || data.counts[status] > 0)
+      .map(([status, label]) => `${label} ${data.counts[status]}건`).join(" · ");
+    const body = resultTable("출고 결과 대조 표", ["행", "주문 번호", "배송 상태", "대조 결과"]);
+    for (const result of data.rows) {
+      const row = body.insertRow();
+      row.insertCell().textContent = String(result.rowNumber);
+      renderOrderCell(row.insertCell(), result.orderId, byLine.get(result.rowNumber));
+      row.insertCell().textContent = shippingLabels[result.shippingStatus] ?? "—";
+      row.insertCell().textContent = shippingCsvReconcileLabels[result.status] ?? "확인 필요";
+    }
+  }
+
+  function renderCheck(data, byLine) {
+    message.textContent = `검사 통과 ${data.passedCount}건 · 확인 필요 ${data.reviewCount}건`;
+    const body = resultTable("송장 사전검사 결과", ["선택", "행", "주문 번호", "택배사", "송장 번호", "검사 결과", "출고 결과"]);
     for (const result of data.rows) {
       const row = body.insertRow();
       const source = byLine.get(result.rowNumber);
       const selectionCell = row.insertCell();
       row.insertCell().textContent = String(result.rowNumber);
-      const order = row.insertCell();
-      if (result.orderId) {
-        const button = shippingButton(order, result.orderId, () => {
-          if (!dispatch) openOrder(result.orderId, button);
-        });
-        button.className = "btn btn-link p-0";
-        button.setAttribute("aria-haspopup", "dialog");
-      } else {
-        order.textContent = source?.orderId.slice(0, 64) || "—";
-      }
+      renderOrderCell(row.insertCell(), result.orderId, source);
       const canRegister = result.status === "PASSED" && source?.orderId === result.orderId
         && Number.isSafeInteger(result.revision) && result.revision >= 0;
       row.insertCell().textContent = canRegister ? source.carrierCode : "—";
@@ -208,6 +234,8 @@ function initShippingCsv(openOrder, showAccessError, refreshOrders) {
   form.addEventListener("submit", async event => {
     event.preventDefault();
     if (dispatch) return;
+    const reconcile = event.submitter?.value === "reconcile";
+    const failure = reconcile ? "출고 결과 대조를 완료하지 못했습니다." : "사전검사를 완료하지 못했습니다.";
     clear();
     const file = input.files[0];
     if (!file || file.size > 64 * 1024) {
@@ -218,7 +246,7 @@ function initShippingCsv(openOrder, showAccessError, refreshOrders) {
     const request = new AbortController();
     pending = request;
     updateControls();
-    message.textContent = "송장 정보를 검사하고 있습니다.";
+    message.textContent = reconcile ? "저장된 출고 결과와 대조하고 있습니다." : "송장 정보를 검사하고 있습니다.";
     try {
       const bytes = await file.arrayBuffer();
       if (request.signal.aborted) return;
@@ -236,7 +264,8 @@ function initShippingCsv(openOrder, showAccessError, refreshOrders) {
         message.textContent = error.message;
         return;
       }
-      const response = await requestAuth("/api/admin/shipping/orders/csv-check", {
+      const endpoint = reconcile ? "csv-reconcile" : "csv-check";
+      const response = await requestAuth(`/api/admin/shipping/orders/${endpoint}`, {
         method: "POST", body: JSON.stringify({rows}), signal: request.signal,
       });
       const body = await readJson(response);
@@ -244,13 +273,15 @@ function initShippingCsv(openOrder, showAccessError, refreshOrders) {
       if (response.status === 401 || response.status === 403) {
         showAccessError(response.status);
         message.textContent = "관리자 권한 또는 세션을 확인해 주세요.";
-      } else if (response.ok && Array.isArray(body.data?.rows)) {
-        render(body.data, rows);
+      } else if (response.ok && Array.isArray(body.data?.rows) && (!reconcile || body.data.counts)) {
+        const byLine = new Map(rows.map(row => [row.rowNumber, row]));
+        if (reconcile) renderReconciliation(body.data, byLine);
+        else renderCheck(body.data, byLine);
       } else {
-        message.textContent = "사전검사를 완료하지 못했습니다. 파일 내용을 확인한 뒤 다시 시도해 주세요.";
+        message.textContent = `${failure} 파일 내용을 확인한 뒤 다시 시도해 주세요.`;
       }
     } catch {
-      if (!request.signal.aborted) message.textContent = "사전검사를 완료하지 못했습니다. 다시 시도해 주세요.";
+      if (!request.signal.aborted) message.textContent = `${failure} 다시 시도해 주세요.`;
     } finally {
       if (pending === request) {
         pending = undefined;
