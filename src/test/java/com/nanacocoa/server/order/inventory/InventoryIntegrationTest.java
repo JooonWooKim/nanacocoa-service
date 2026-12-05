@@ -585,6 +585,101 @@ class InventoryIntegrationTest {
         mvc.perform(get(path).session(operator)).andExpect(status().isForbidden());
     }
 
+    @Test void inventoryAdjustmentHistoryKeepsManualChangesAndChecksCurrentPermissions() throws Exception {
+        Products product = product(3);
+        String path = "/api/products/" + product.getId() + "/inventory/history";
+        MockHttpSession operator = session(admin);
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).session(session(buyer))).andExpect(status().isForbidden());
+        mvc.perform(get(path).session(operator)).andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.data.totalElements").value(0));
+        mvc.perform(get("/api/products/" + Long.MAX_VALUE + "/inventory/history").session(operator))
+            .andExpect(status().isNotFound());
+        mvc.perform(get(path).session(operator).param("size", "101")).andExpect(status().isBadRequest());
+        mvc.perform(get(path).session(operator).param("page", "-1")).andExpect(status().isBadRequest());
+
+        var changed = productsService.updateInventory(product.getId(),
+            new UpdateInventoryRequest(8L, SaleStatus.ON_SALE, product.getStockVersion()), admin);
+        var stopped = productsService.updateInventory(product.getId(),
+            new UpdateInventoryRequest(8L, SaleStatus.STOPPED, changed.stockVersion()), admin);
+        productsService.updateInventory(product.getId(),
+            new UpdateInventoryRequest(8L, SaleStatus.STOPPED, stopped.stockVersion()), admin);
+        assertThatThrownBy(() -> productsService.updateInventory(product.getId(),
+            new UpdateInventoryRequest(12L, SaleStatus.ON_SALE, changed.stockVersion()), admin))
+            .isInstanceOfSatisfying(NanacocoaException.class, e -> assertThat(e.getErrorCode()).isEqualTo(STOCK_CONFLICT));
+        jdbc.update("update product_inventory_adjustments set adjusted_at=? where product_id=?",
+            LocalDateTime.of(2026, 1, 1, 0, 0), product.getId());
+        Long operatorId = members.findByEmail(admin.getUsername()).orElseThrow().getId();
+
+        mvc.perform(get(path).session(operator).param("size", "1")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.totalElements").value(2))
+            .andExpect(jsonPath("$.data.totalPages").value(2))
+            .andExpect(jsonPath("$.data.items[0].previousStockQuantity").value(8))
+            .andExpect(jsonPath("$.data.items[0].newStockQuantity").value(8))
+            .andExpect(jsonPath("$.data.items[0].previousSaleStatus").value("ON_SALE"))
+            .andExpect(jsonPath("$.data.items[0].newSaleStatus").value("STOPPED"))
+            .andExpect(jsonPath("$.data.items[0].operatorId").value(operatorId))
+            .andExpect(jsonPath("$.data.items[0].adjustedAt").value("2026-01-01T00:00:00Z"))
+            .andExpect(jsonPath("$.data.items[0].email").doesNotExist());
+        mvc.perform(get(path).session(operator).param("page", "1").param("size", "1")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.items[0].previousStockQuantity").value(3))
+            .andExpect(jsonPath("$.data.items[0].newStockQuantity").value(8));
+        mvc.perform(get("/api/products/" + product.getId())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.operatorId").doesNotExist())
+            .andExpect(jsonPath("$.data.history").doesNotExist());
+        jdbc.update("update members set is_admin = false where email = ?", admin.getUsername());
+        mvc.perform(get(path).session(operator)).andExpect(status().isForbidden());
+    }
+
+    @Test void inventoryAdjustmentAuditFailureRollsBackStockAndRestockEvent() {
+        Products product = product(0);
+        jdbc.execute("alter table product_inventory_adjustments add constraint ck_inventory_test_reject "
+            + "check (product_id <> " + product.getId() + ")");
+        try {
+            assertThatThrownBy(() -> productsService.updateInventory(product.getId(),
+                new UpdateInventoryRequest(5L, SaleStatus.ON_SALE, product.getStockVersion()), admin))
+                .hasRootCauseInstanceOf(java.sql.SQLException.class)
+                .satisfies(error -> assertThat(error.getMessage()).containsIgnoringCase("ck_inventory_test_reject"));
+        } finally {
+            jdbc.execute("alter table product_inventory_adjustments drop constraint ck_inventory_test_reject");
+        }
+        Products unchanged = products.findById(product.getId()).orElseThrow();
+        assertThat(unchanged.getStockQuantity()).isZero();
+        assertThat(unchanged.getStockVersion()).isEqualTo(product.getStockVersion());
+        assertThat(unchanged.getAvailabilityEpoch()).isEqualTo(product.getAvailabilityEpoch());
+        assertThat(productsService.inventoryHistory(product.getId(), 0, 20, admin).totalElements()).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from product_restock_events where product_id=?",
+            Long.class, product.getId())).isZero();
+        productsService.updateInventory(product.getId(),
+            new UpdateInventoryRequest(5L, SaleStatus.ON_SALE, unchanged.getStockVersion()), admin);
+        assertThat(productsService.inventoryHistory(product.getId(), 0, 20, admin).totalElements()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from product_restock_events where product_id=?",
+            Long.class, product.getId())).isEqualTo(1L);
+    }
+
+    @Test void concurrentInventoryAdjustmentsWithSameVersionLeaveOnlyOneHistoryEntry() throws Exception {
+        Products product = product(2);
+        var successful = new AtomicInteger();
+        parallel(() -> tryAdjustment(product, 8, successful), () -> tryAdjustment(product, 9, successful));
+        assertThat(successful.get()).isEqualTo(1);
+        var history = productsService.inventoryHistory(product.getId(), 0, 20, admin);
+        assertThat(history.totalElements()).isEqualTo(1);
+        assertThat(history.items().get(0).previousStockQuantity()).isEqualTo(2);
+        assertThat(history.items().get(0).newStockQuantity())
+            .isEqualTo(products.findById(product.getId()).orElseThrow().getStockQuantity());
+    }
+
+    private void tryAdjustment(Products product, long quantity, AtomicInteger successful) {
+        try {
+            productsService.updateInventory(product.getId(),
+                new UpdateInventoryRequest(quantity, SaleStatus.ON_SALE, product.getStockVersion()), admin);
+            successful.incrementAndGet();
+        } catch (NanacocoaException e) {
+            assertThat(e.getErrorCode()).isEqualTo(STOCK_CONFLICT);
+        }
+    }
+
     @Test void newProductsAreStoppedWithoutInventedStock() {
         Products product = products.saveAndFlush(Products.builder().name("new-"+UUID.randomUUID()).price(1L).summary("요약").detailTitle("상세").description("설명").build());
         stock(product, 0, 0); assertThat(product.getAvailability()).isEqualTo("STOPPED");

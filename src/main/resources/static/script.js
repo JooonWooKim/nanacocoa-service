@@ -2630,10 +2630,79 @@ async function initInventoryPage() {
   let filters = {q: "", availability: ""};
   let pageIndex = 0;
   let latestRequest = 0;
+  const saleNames = {ON_SALE: "판매 중", STOPPED: "판매 중지"};
+  const history = page.querySelector("#inventory-adjustment-history");
+  const historyTitle = history.querySelector("h2");
+  const historyMessage = history.querySelector("[data-inventory-history-message]");
+  const historyItems = history.querySelector("[data-inventory-history-items]");
+  const historyPages = history.querySelector("[data-inventory-history-pages]");
+  const historyPrevious = history.querySelector("[data-inventory-history-previous]");
+  const historyNext = history.querySelector("[data-inventory-history-next]");
+  const historyButtons = new Map();
+  let historyProduct;
+  let historyPage = 0;
+  let historyRequest;
+
+  function updateHistoryButtons() {
+    for (const [id, button] of historyButtons) {
+      button.setAttribute("aria-expanded", String(id === historyProduct?.id));
+    }
+  }
+
+  function closeInventoryHistory(restoreFocus = false) {
+    const opener = historyButtons.get(historyProduct?.id);
+    historyRequest?.abort();
+    historyRequest = undefined;
+    historyProduct = undefined;
+    history.hidden = true;
+    historyItems.replaceChildren();
+    historyMessage.textContent = "";
+    historyTitle.textContent = "재고 조정 이력";
+    updateHistoryButtons();
+    if (restoreFocus) (opener ?? search.elements.q).focus();
+  }
+
+  async function loadInventoryHistory(index = 0) {
+    if (!historyProduct || content.hidden) return;
+    historyRequest?.abort();
+    const request = new AbortController();
+    historyRequest = request;
+    historyPage = index;
+    historyPages.hidden = true;
+    historyPrevious.disabled = true;
+    historyNext.disabled = true;
+    historyItems.replaceChildren();
+    historyMessage.textContent = "조정 이력을 불러오는 중입니다.";
+    try {
+      const response = await requestAuth(`${productsApi.detail(historyProduct.id)}/inventory/history?page=${index}`,
+        {cache: "no-store", signal: request.signal});
+      const body = await readJson(response);
+      if (request.signal.aborted || handleInventoryDenial(response)) return;
+      const data = body.data;
+      if (!response.ok || !Array.isArray(data?.items)) throw new Error("이력 조회 실패");
+      for (const adjustment of data.items) {
+        const item = document.createElement("li");
+        const time = new Date(adjustment.adjustedAt).toLocaleString("ko-KR");
+        item.textContent = `${time} · 담당자 #${adjustment.operatorId} · 판매 가능 ${adjustment.previousStockQuantity}개 → ${adjustment.newStockQuantity}개 · ${saleNames[adjustment.previousSaleStatus]} → ${saleNames[adjustment.newSaleStatus]}`;
+        historyItems.append(item);
+      }
+      historyMessage.textContent = data.totalElements === 0 ? "아직 기록된 조정 이력이 없습니다."
+        : `조정 ${data.totalElements}건 · ${data.page + 1}/${data.totalPages} 페이지`;
+      historyPages.hidden = data.totalPages <= 1;
+      historyPrevious.disabled = data.page === 0;
+      historyNext.disabled = data.page + 1 >= data.totalPages;
+    } catch {
+      if (!request.signal.aborted) {
+        historyMessage.textContent = "조정 이력을 불러오지 못했습니다. 상품 카드에서 다시 열어 주세요.";
+      }
+    }
+  }
 
   function handleInventoryDenial(response) {
     if (response.status !== 401 && response.status !== 403) return false;
     latestRequest++;
+    closeInventoryHistory();
+    historyButtons.clear();
     grid.replaceChildren();
     content.hidden = true;
     message.textContent = "운영자 로그인이 필요합니다.";
@@ -2647,6 +2716,7 @@ async function initInventoryPage() {
     previous.disabled = true;
     next.disabled = true;
     pagination.hidden = true;
+    historyButtons.clear();
     grid.replaceChildren();
     results.textContent = "상품 재고를 불러오는 중입니다.";
     const params = new URLSearchParams({q: filters.q, page: String(index)});
@@ -2692,13 +2762,27 @@ async function initInventoryPage() {
     const saleLabel = document.createElement("label");
     saleLabel.textContent = "판매 상태 ";
     const select = document.createElement("select");
-    for (const [value, text] of [["ON_SALE", "판매 중"], ["STOPPED", "판매 중지"]]) {
+    for (const [value, text] of Object.entries(saleNames)) {
       const option = document.createElement("option"); option.value = value; option.textContent = text; select.append(option);
     }
     select.value = product.availability === "STOPPED" ? "STOPPED" : "ON_SALE";
     saleLabel.append(select);
     const button = document.createElement("button"); button.type = "submit"; button.textContent = "재고 저장";
-    form.append(heading, status, label, saleLabel, button);
+    const historyButton = document.createElement("button");
+    historyButton.type = "button";
+    historyButton.textContent = "조정 이력";
+    historyButton.setAttribute("aria-controls", history.id);
+    historyButton.setAttribute("aria-expanded", String(historyProduct?.id === product.id));
+    historyButton.addEventListener("click", () => {
+      historyProduct = product;
+      history.hidden = false;
+      historyTitle.textContent = `${product.name} 조정 이력`;
+      updateHistoryButtons();
+      historyTitle.focus();
+      void loadInventoryHistory();
+    });
+    historyButtons.set(product.id, historyButton);
+    form.append(heading, status, label, saleLabel, button, historyButton);
     form.addEventListener("submit", async (event) => {
       event.preventDefault(); button.disabled = true;
       try {
@@ -2709,18 +2793,22 @@ async function initInventoryPage() {
         const body = await readJson(response);
         if (response.status === 409) {
           message.textContent = "재고 정보가 변경되어 새로 불러왔습니다. 최신 수량을 확인한 뒤 다시 저장해 주세요.";
-          await loadInventory();
-          return;
+        } else {
+          if (!response.ok) throw new Error(checkoutApiError(body, "재고를 저장하지 못했습니다."));
+          message.textContent = `${product.name} 재고를 저장했습니다.`;
         }
-        if (!response.ok) throw new Error(checkoutApiError(body, "재고를 저장하지 못했습니다."));
-        message.textContent = `${product.name} 재고를 저장했습니다.`;
-        await loadInventory();
+        await Promise.all([loadInventory(), historyProduct?.id === product.id ? loadInventoryHistory() : null]);
       } catch (error) {
         message.textContent = error.message;
       } finally { button.disabled = false; }
     });
     grid.append(form);
   }
+
+  history.querySelector("[data-inventory-history-close]").addEventListener("click", () => closeInventoryHistory(true));
+  historyPrevious.addEventListener("click", () => loadInventoryHistory(historyPage - 1));
+  historyNext.addEventListener("click", () => loadInventoryHistory(historyPage + 1));
+  window.addEventListener("pagehide", () => closeInventoryHistory());
 
   search.addEventListener("submit", event => {
     event.preventDefault();

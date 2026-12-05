@@ -45,6 +45,16 @@
 <button type="button" data-inventory-previous disabled>이전 페이지</button>
 <button type="button" data-inventory-next disabled>다음 페이지</button>
 </nav>
+<section id="inventory-adjustment-history" class="inventory-card" aria-labelledby="inventory-history-title" hidden>
+<h2 id="inventory-history-title" tabindex="-1">재고 조정 이력</h2>
+<button type="button" data-inventory-history-close>조정 이력 닫기</button>
+<p role="status" data-inventory-history-message></p>
+<ul data-inventory-history-items></ul>
+<nav aria-label="조정 이력 페이지" data-inventory-history-pages hidden>
+<button type="button" data-inventory-history-previous disabled>이력 이전 페이지</button>
+<button type="button" data-inventory-history-next disabled>이력 다음 페이지</button>
+</nav>
+</section>
 <form class="inventory-card" data-restock-form>
 <h2>취소 상품 검수 후 재입고</h2>
 <p>반환·미출고 상품이 재판매 가능한지 확인한 후 처리해 주세요. 결제 취소만으로 재고가 자동 복원되지 않습니다.</p>

@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | 상태 | 기술 개발·검증 우선 · 판매자 운영 기준 협의는 후순위 대기(실제 출시 전 필수) |
-| 기준일 | 2026-12-05 확인한 원격 `main` `1c3d16a44f95bbb8c73f60bb214227dad654d421` · [PR #100](https://github.com/JooonWooKim/nanacocoa-service/pull/100) 병합 |
+| 기준일 | 2026-12-05 확인한 원격 `main` `1499116e61ccc79d0f2ec16bad123c93008be02b` · [PR #102](https://github.com/JooonWooKim/nanacocoa-service/pull/102) 병합 |
 | 대상 | 구매 회원, 배송·환불 운영자, 출시 승인 담당자 |
 | 배송 운영 UI 기준 | [이슈 #79](https://github.com/JooonWooKim/nanacocoa-service/issues/79) · [PR #81](https://github.com/JooonWooKim/nanacocoa-service/pull/81)로 `main` 반영 (`e377995`) |
 | FAQ UI 기준 | [이슈 #75](https://github.com/JooonWooKim/nanacocoa-service/issues/75) · [PR #76](https://github.com/JooonWooKim/nanacocoa-service/pull/76)로 `main` 반영 (`bcf77f1`) |
@@ -39,11 +39,12 @@
 | RETURN-WORK-QUEUE | P0 운영 후속 · 구현 및 기술 검증 완료 · main 반영 | [운영자 취소·반품 대기 작업함](return-work-queue-prd.md) | [이슈 #95](https://github.com/JooonWooKim/nanacocoa-service/issues/95) · [PR #96](https://github.com/JooonWooKim/nanacocoa-service/pull/96) 병합 · 단계별 대기 집계와 접수 순서 조회. Java 283개·격리 MySQL 72개·Chrome PASS | 배포 대상 정책·업무 인수 |
 | STOCK | P0 출시 검증 | 재고·품절 관리 | PR #9 병합. 재고 예약·판매 확정·해제·검수 재입고 구현 | 실재고 등록과 판매 활성화, RETURN·PAY 기술 회귀는 이슈 #32에서 완료 |
 | STOCK-REVIEW | P0 출시 검증 후속 · 구현 및 기술 검증 완료 · main 반영 | [운영자 재고 점검 목록](inventory-review-prd.md) | [이슈 #93](https://github.com/JooonWooKim/nanacocoa-service/issues/93) · [PR #94](https://github.com/JooonWooKim/nanacocoa-service/pull/94) 병합 · 이름·판매 상태 검색 및 페이지 조회. Java 282개·격리 MySQL 71개·Chrome PASS | 배포 대상 실재고 대조 |
+| STOCK-ADJUSTMENT-HISTORY | P0 출시 검증 후속 · 로컬 구현 및 기술 검증 완료 / main 반영 대기 | [운영자 재고 조정 이력](inventory-adjustment-history-prd.md) | [이슈 #103](https://github.com/JooonWooKim/nanacocoa-service/issues/103) · `feature/103` · 수동 재고 조정 전후 값과 관리자 조회. Java 289개·격리 MySQL 78개·Chrome PASS | 변경 검토·병합 및 배포 대상 V21 적용·실재고 대조 |
 | ORDER | P0 출시 검증 | 내 주문 목록·상세 조회 | PR #11 병합. [본인 주문 목록·상세](order-history-prd.md) 구현 및 배송 조회 연결 | RETURN 상태·소유권·재로그인·기존 주문 기술 회귀 완료. 배포 대상 인수 별도 |
 | SHIP | P0 출시 검증 | 배송 관리 | 배송 구현 커밋 `125e46e`와 [Tabler 운영 UI](shipping-admin-ui-prd.md) [PR #81](https://github.com/JooonWooKim/nanacocoa-service/pull/81)가 main에 병합 | 기존 V6·SEC·RETURN 회귀와 UI 브라우저·배송 집중 테스트 PASS. 운영 택배사 설정·실데이터 대조·배포 인수 |
 | SHIP-CSV-CHECK | P0 배송 운영 후속 · 구현 및 기술 검증 완료 · main 반영 | [출고 송장 CSV 사전검사](shipping-csv-check-prd.md) | [이슈 #97](https://github.com/JooonWooKim/nanacocoa-service/issues/97) · [PR #98](https://github.com/JooonWooKim/nanacocoa-service/pull/98) 병합 · 기존 출고 기준에 따른 행별 검증과 상세 연결. Java 284개·격리 MySQL 73개·Chrome PASS | 배포 대상 택배사 설정·실제 송장 파일 확인 |
 | SHIP-CSV-DISPATCH | P0 배송 운영 후속 · 구현 및 기술 검증 완료 · main 반영 | [선택한 CSV 송장 일괄 출고 등록](shipping-csv-dispatch-prd.md) | [이슈 #99](https://github.com/JooonWooKim/nanacocoa-service/issues/99) · [PR #100](https://github.com/JooonWooKim/nanacocoa-service/pull/100) 병합 · 선택 확인 및 기존 출고 API 기반 행별 결과·재시도. Java 285개·격리 MySQL 74개·Chrome PASS | 배포 대상 파일·인계 인수 |
-| SHIP-CSV-RECONCILE | P0 배송 운영 후속 · 로컬 구현 및 기술 검증 완료 / main 반영 대기 | [출고 CSV 결과 대조](shipping-csv-reconcile-prd.md) | [이슈 #101](https://github.com/JooonWooKim/nanacocoa-service/issues/101) · `feature/101` · 원본 CSV와 최신 저장 송장 비교 및 주문 상세 연결. Java 286개·격리 MySQL 75개·Chrome PASS | 변경 검토·병합 및 배포 대상 송장·인계 대조 |
+| SHIP-CSV-RECONCILE | P0 배송 운영 후속 · 구현 및 기술 검증 완료 · main 반영 | [출고 CSV 결과 대조](shipping-csv-reconcile-prd.md) | [이슈 #101](https://github.com/JooonWooKim/nanacocoa-service/issues/101) · [PR #102](https://github.com/JooonWooKim/nanacocoa-service/pull/102) 병합 · 원본 CSV와 최신 저장 송장 비교 및 주문 상세 연결. Java 286개·격리 MySQL 75개·Chrome PASS | 배포 대상 송장·인계 대조 |
 | CART | P1 · main 반영 완료 | [회원 장바구니·복수 상품 주문](cart-prd.md) | [이슈 #34](https://github.com/JooonWooKim/nanacocoa-service/issues/34), main `3ed0c59` 기준 `feature/34` 로컬 구현. 서버 저장·선택 checkout·승인 후 정리 및 복구/경합 검증 | PR #35 병합 완료 · 배포 대상 인수·운영 승인 별도 |
 | ACCOUNT-ADDRESS | P1 · main 반영 완료 | [회원 배송지·checkout 선택](shipping-address-prd.md) | [이슈 #36](https://github.com/JooonWooKim/nanacocoa-service/issues/36), main `8ae5def` 기준 `feature/36` 구현. 주소록·기본 포인터·버전/재전송 방어·checkout 기본 자동 입력·주문 스냅샷 유지 | PR #37 병합 완료 · 배포 대상 인수·운영 승인 별도 |
 | ACCOUNT-RECOVERY | P1 · main 반영 완료 | [이메일 비밀번호 복구](account-recovery-prd.md) | [이슈 #38](https://github.com/JooonWooKim/nanacocoa-service/issues/38) · 익명 요청·DB 제한·SMTP/모의 발송·일회용 토큰·모든 세션 만료·화면 구현. RECOVERY-01~10 PASS · [PR #39](https://github.com/JooonWooKim/nanacocoa-service/pull/39) 병합 | 실제 발송 공급자 선정·배포 대상 인수·운영 활성화 |
@@ -78,7 +79,9 @@
 
 [이슈 #99](https://github.com/JooonWooKim/nanacocoa-service/issues/99)의 선택 송장 일괄 출고가 [PR #100](https://github.com/JooonWooKim/nanacocoa-service/pull/100)으로 `main`에 반영됐다. 배송 현황과 실제 물품 인계는 배포 대상에서 대조한다.
 
-[이슈 #101](https://github.com/JooonWooKim/nanacocoa-service/issues/101)의 출고 CSV 결과 대조를 `feature/101`에서 구현·검증했다. 파일의 송장과 현재 저장 값을 다시 비교할 수 있으며, 실제 택배사 인계 확인은 배포 대상에서 진행한다.
+[이슈 #101](https://github.com/JooonWooKim/nanacocoa-service/issues/101)의 출고 CSV 결과 대조가 [PR #102](https://github.com/JooonWooKim/nanacocoa-service/pull/102)로 `main`에 반영됐다. 파일의 송장과 현재 저장 값을 다시 비교할 수 있으며, 실제 택배사 인계 확인은 배포 대상에서 진행한다.
+
+[이슈 #103](https://github.com/JooonWooKim/nanacocoa-service/issues/103)의 운영자 재고 조정 이력을 `feature/103`에서 구현·검증했다. 배포 대상 V21 적용과 실제 수량 대조는 남아 있다.
 
 [기본 Compose MySQL 포트 격리](mysql-port-isolation-prd.md)는 배포 적용 시 기본 구성의 MySQL 호스트 게시를 제거한다. 배포 대상의 구성 적용과 접근 확인은 운영 인수에서 추적한다.
 

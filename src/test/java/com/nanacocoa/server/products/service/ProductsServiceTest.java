@@ -53,7 +53,8 @@ class ProductsServiceTest {
 				new ProductImageValidator(),
                 org.mockito.Mockito.mock(ProductDiscoveryService.class),
                 org.mockito.Mockito.mock(RestockEventRecorder.class),
-                new com.nanacocoa.server.products.config.RestockNotificationSettings(false, false, "")
+                new com.nanacocoa.server.products.config.RestockNotificationSettings(false, false, ""),
+                org.mockito.Mockito.mock(com.nanacocoa.server.products.repository.InventoryAdjustmentRepository.class)
 		);
 		Member admin = Member.builder()
 				.email("admin@example.com")

@@ -7,6 +7,7 @@ import com.nanacocoa.server.common.userdetails.UserDetailsImpl;
 import com.nanacocoa.server.products.dto.reqeust.RegisterProductsRequest;
 import com.nanacocoa.server.products.dto.response.ProductsResponse;
 import com.nanacocoa.server.products.dto.response.InventoryResponse;
+import com.nanacocoa.server.products.dto.response.InventoryAdjustmentResponse;
 import com.nanacocoa.server.products.service.ProductsService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -56,6 +57,14 @@ public class ProductsController {
 			@Valid @RequestBody UpdateInventoryRequest request,
 			@AuthenticationPrincipal UserDetailsImpl userDetails) {
 		return ResponseEntity.ok(new SuccessMessage<>("재고변경성공", productsService.updateInventory(productId, request, userDetails)));
+	}
+
+	@GetMapping("/{productId}/inventory/history")
+	public ResponseEntity<SuccessMessage<InventoryAdjustmentResponse.HistoryPage>> inventoryHistory(
+			@PathVariable Long productId, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size, @AuthenticationPrincipal UserDetailsImpl userDetails) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new SuccessMessage<>("재고조정이력조회성공",
+			productsService.inventoryHistory(productId, page, size, userDetails)));
 	}
 
 	@GetMapping("/inventory")
