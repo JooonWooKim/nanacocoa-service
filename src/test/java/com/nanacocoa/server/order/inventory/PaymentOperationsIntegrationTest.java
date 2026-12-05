@@ -39,8 +39,10 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -49,8 +51,11 @@ import static com.nanacocoa.server.common.exception.ErrorCode.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -170,6 +175,8 @@ class PaymentOperationsIntegrationTest {
         var operator = session(admin);
         mvc.perform(get(API)).andExpect(status().isUnauthorized());
         mvc.perform(get(API).session(session(buyer))).andExpect(status().isForbidden());
+        mvc.perform(get(API + "/overview")).andExpect(status().isUnauthorized());
+        mvc.perform(get(API + "/overview").session(session(buyer))).andExpect(status().isForbidden());
         mvc.perform(get(path(work.paymentId())).session(session(buyer))).andExpect(status().isForbidden());
         mvc.perform(post(path(work.paymentId()) + "/reconcile").session(operator)).andExpect(status().isForbidden());
         mvc.perform(post(path(work.paymentId()) + "/reconcile").session(operator).header("X-CSRF-TOKEN", "bad"))
@@ -178,6 +185,7 @@ class PaymentOperationsIntegrationTest {
             .andExpect(status().isForbidden());
         jdbc.update("update members set is_admin = false where email = ?", admin.getUsername());
         mvc.perform(get(path(work.paymentId())).session(operator)).andExpect(status().isForbidden());
+        mvc.perform(get(API + "/overview").session(operator)).andExpect(status().isForbidden());
         mvc.perform(post(path(work.paymentId()) + "/reconcile").session(operator).with(csrf(mvc)))
             .andExpect(status().isForbidden());
         verifyNoInteractions(tossPaymentsClient);
@@ -188,10 +196,63 @@ class PaymentOperationsIntegrationTest {
             mvc.perform(get(API + "?" + query).session(operator)).andExpect(status().isBadRequest());
         }
         mvc.perform(get(API).param("orderId", " ").session(operator)).andExpect(status().isBadRequest());
+        mvc.perform(get(API + "/overview").param("retryState", "OTHER").session(operator)).andExpect(status().isBadRequest());
         for (String suffix : List.of("OTHER/1", "APPROVAL/0", "APPROVAL/abc", "APPROVAL/9999999999999999999999")) {
             mvc.perform(get(API + "/" + suffix).session(operator)).andExpect(status().isBadRequest());
         }
         mvc.perform(get(path(Long.MAX_VALUE)).session(operator)).andExpect(status().isNotFound());
+    }
+
+    @Test void overviewCountsEveryRetryStateAndUsesTheSameClockForFilteredPages() throws Exception {
+        var operator = session(admin);
+        long scheduledBefore = operations.overview(null, null, null, "0", "1", admin).groups().get(0).scheduled();
+        var overdue = approval(order(product(1), 1));
+        var boundary = approval(order(product(1), 1));
+        var scheduled = approval(order(product(1), 1));
+        var compensation = approval(order(product(1), 1));
+        var approved = approval(order(product(1), 1));
+        payments.requestCompensation(compensation.paymentId(), "TEST", "private");
+        payments.completeApproval(approved.paymentId(), response(approved, "DONE"));
+        var cancellation = payments.prepareCancellation(approved.paymentId(), "reason", UUID.randomUUID().toString(), "fp", buyer.getUsername());
+
+        LocalDateTime boundaryAt = LocalDateTime.now().minusMinutes(1).truncatedTo(ChronoUnit.MICROS);
+        LocalDateTime oldestAt = boundaryAt.minusMinutes(6);
+        jdbc.update("update payments set next_retry_at=? where id=?", oldestAt, overdue.paymentId());
+        jdbc.update("update payments set next_retry_at=? where id=?", boundaryAt, boundary.paymentId());
+        jdbc.update("update payments set next_retry_at=? where id=?", boundaryAt.plusHours(3), scheduled.paymentId());
+        jdbc.update("update payments set next_retry_at=null where id=?", compensation.paymentId());
+        jdbc.update("update payment_cancellations set next_retry_at=? where id=?", boundaryAt, cancellation.cancellationId());
+        assertThat(paymentRepository.countOperations("VERIFY_APPROVAL", boundary.orderId(), "DUE", boundaryAt)).isEqualTo(1);
+        assertThat(paymentRepository.countOperations("VERIFY_APPROVAL", boundary.orderId(), "SCHEDULED", boundaryAt)).isZero();
+
+        clearInvocations(tossPaymentsClient);
+        var result = mvc.perform(get(API + "/overview").session(operator).param("kind", "VERIFY_APPROVAL")
+                        .param("retryState", "DUE").param("size", "1"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.page.totalElements").value(2))
+                .andExpect(jsonPath("$.data.page.hasNext").value(true))
+                .andExpect(jsonPath("$.data.groups[0].due").value(2))
+                .andExpect(jsonPath("$.data.groups[1].unscheduled").value(1))
+                .andExpect(jsonPath("$.data.groups[1].oldestDelaySeconds").isEmpty())
+                .andExpect(jsonPath("$.data.groups[2].due").value(1)).andReturn();
+        var body = json.readTree(result.getResponse().getContentAsByteArray()).path("data");
+        assertThat(body.at("/groups/0/scheduled").asLong()).isEqualTo(scheduledBefore + 1);
+        var checkedAt = LocalDateTime.parse(body.path("checkedAt").asText());
+        assertThat(body.at("/groups/0/oldestDelaySeconds").asLong()).isEqualTo(Duration.between(oldestAt, checkedAt).toSeconds());
+        assertThat(body.path("groups").toString()).doesNotContain(overdue.paymentKey(), overdue.orderId(), buyer.getUsername());
+        mvc.perform(get(API + "/overview").session(operator).param("orderId", scheduled.orderId()).param("retryState", "SCHEDULED"))
+                .andExpect(jsonPath("$.data.page.totalElements").value(1))
+                .andExpect(jsonPath("$.data.groups[0].due").value(2));
+        mvc.perform(get(API + "/overview").session(operator).param("retryState", "UNSCHEDULED").param("kind", "COMPENSATE_APPROVAL"))
+                .andExpect(jsonPath("$.data.page.items[0].orderId").value(compensation.orderId()));
+        assertThat(paymentRepository.findById(overdue.paymentId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.PENDING);
+        verify(tossPaymentsClient, atLeastOnce()).isDisabled();
+        verifyNoMoreInteractions(tossPaymentsClient);
+
+        payments.completeApproval(overdue.paymentId(), response(overdue, "DONE"));
+        mvc.perform(get(API + "/overview").session(operator).param("kind", "VERIFY_APPROVAL").param("retryState", "DUE"))
+                .andExpect(jsonPath("$.data.page.totalElements").value(1))
+                .andExpect(jsonPath("$.data.groups[0].due").value(1));
     }
     @Test void listsFutureWorkAndSanitizesProviderErrors() throws Exception {
         var work = approval(order(product(1), 1));

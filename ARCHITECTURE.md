@@ -193,6 +193,8 @@ NC-TEST-001은 feature/30에서 해소했으며 main 미반영이다. 실패 기
 `PaymentOperationsController → PaymentOperationsService`는 관리자 미확정 승인·보상·취소
 목록과 상세, 개별 복구를 제공한다. 현재 DB 관리자 권한을 매 요청 확인하며
 `PaymentOperationsQueryService`는 기존 Repository의 UNION ALL 조회로 페이지를 읽는다.
+운영 현황은 전체 미확정 거래 집계와 조회 조건에 맞는 페이지를 한 읽기 스냅샷에서
+반환한다. 복구 시각 분류와 지연 계산에는 같은 시각을 적용한다.
 DTO는 키·개인정보·외부 오류 원문을 제외한다. 조회는 PG를 호출하지 않는다.
 
 수동 복구는 결제 활성화가 필요하지만 자동 복구 플래그와 독립적이다.

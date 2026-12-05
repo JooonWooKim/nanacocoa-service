@@ -9,4 +9,6 @@ public record PaymentOperationResponse(
         LocalDateTime createdAt, LocalDateTime updatedAt, int retryCount, LocalDateTime nextRetryAt,
         String errorCategory, String errorMessage, boolean pending, boolean canReconcile, String holdReason) {
     public record Page(List<PaymentOperationResponse> items, int page, int size, long totalElements, boolean hasNext) {}
+    public record RetryGroup(String kind, long due, long scheduled, long unscheduled, Long oldestDelaySeconds) {}
+    public record Overview(LocalDateTime checkedAt, List<RetryGroup> groups, Page page) {}
 }

@@ -18,9 +18,21 @@ public class PaymentOperationsService {
 
     public PaymentOperationResponse.Page list(String kind, String orderId, String page, String size, UserDetailsImpl user) {
         queries.requireAdmin(user);
-        if (kind != null && !Set.of("VERIFY_APPROVAL", "COMPENSATE_APPROVAL", "CANCELLATION").contains(kind)) invalid();
-        if (orderId != null && (orderId.isBlank() || orderId.length() > 64)) invalid();
+        validateFilters(kind, orderId);
         return queries.list(kind, orderId, number(page, 0, Integer.MAX_VALUE), number(size, 1, 100));
+    }
+
+    public PaymentOperationResponse.Overview overview(String kind, String orderId, String retryState, String page, String size,
+                                                       UserDetailsImpl user) {
+        queries.requireAdmin(user);
+        validateFilters(kind, orderId);
+        if (retryState != null && !Set.of("DUE", "SCHEDULED", "UNSCHEDULED").contains(retryState)) invalid();
+        return queries.overview(kind, orderId, retryState, number(page, 0, Integer.MAX_VALUE), number(size, 1, 100));
+    }
+
+    private void validateFilters(String kind, String orderId) {
+        if (kind != null && !PaymentOperationsQueryService.KINDS.contains(kind)) invalid();
+        if (orderId != null && (orderId.isBlank() || orderId.length() > 64)) invalid();
     }
 
     public PaymentOperationResponse get(String type, String id, UserDetailsImpl user) {

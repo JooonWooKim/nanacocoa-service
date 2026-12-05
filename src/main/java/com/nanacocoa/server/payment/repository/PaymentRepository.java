@@ -59,15 +59,41 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
           case when c.status = 'PENDING' then 1 else 0 end
         from payment_cancellations c join payments p on p.id = c.payment_id join orders o on o.id = p.order_id
         """;
-    String OP_FILTER = " where x.pending = 1 and (:kind is null or x.kind = :kind) and (:orderId is null or x.orderId = :orderId) ";
+    String OP_FILTER = """
+            where x.pending = 1 and (:kind is null or x.kind = :kind) and (:orderId is null or x.orderId = :orderId)
+              and (:retryState is null
+                   or (:retryState = 'DUE' and x.nextRetryAt <= :checkedAt)
+                   or (:retryState = 'SCHEDULED' and x.nextRetryAt > :checkedAt)
+                   or (:retryState = 'UNSCHEDULED' and x.nextRetryAt is null))
+            """;
 
-    @Query(value = "select x.* from (" + OPERATIONS + ") x" + OP_FILTER
+    @Query(value = "select x.* from (" + OPERATIONS + ") x\n" + OP_FILTER
             + "order by x.createdAt asc, x.id asc, x.type asc limit :limit offset :offset", nativeQuery = true)
     List<OperationRow> findOperations(@Param("kind") String kind, @Param("orderId") String orderId,
+            @Param("retryState") String retryState, @Param("checkedAt") LocalDateTime checkedAt,
             @Param("limit") int limit, @Param("offset") long offset);
 
-    @Query(value = "select count(*) from (" + OPERATIONS + ") x" + OP_FILTER, nativeQuery = true)
-    long countOperations(@Param("kind") String kind, @Param("orderId") String orderId);
+    @Query(value = "select count(*) from (" + OPERATIONS + ") x\n" + OP_FILTER, nativeQuery = true)
+    long countOperations(@Param("kind") String kind, @Param("orderId") String orderId,
+            @Param("retryState") String retryState, @Param("checkedAt") LocalDateTime checkedAt);
+
+    @Query(value = """
+            select x.kind as kind,
+                count(case when x.nextRetryAt <= :checkedAt then 1 end) as due,
+                count(case when x.nextRetryAt > :checkedAt then 1 end) as scheduled,
+                count(case when x.nextRetryAt is null then 1 end) as unscheduled,
+                min(case when x.nextRetryAt <= :checkedAt then x.nextRetryAt end) as oldestDueAt
+            from (
+            """ + OPERATIONS + ") x where x.pending = 1 group by x.kind", nativeQuery = true)
+    List<RetryGroupRow> summarizeOperations(@Param("checkedAt") LocalDateTime checkedAt);
+
+    interface RetryGroupRow {
+        String getKind();
+        long getDue();
+        long getScheduled();
+        long getUnscheduled();
+        LocalDateTime getOldestDueAt();
+    }
 
     @Query(value = "select x.* from (" + OPERATIONS + ") x where x.type = :type and x.id = :id", nativeQuery = true)
     Optional<OperationRow> findOperation(@Param("type") String type, @Param("id") long id);
