@@ -46,6 +46,8 @@ public enum ErrorCode {
 	SUPPORT_FOLLOW_UP_CONFLICT(HttpStatus.CONFLICT, "SUPPORT_06", "현재 상태에서는 추가 질문이나 답변을 등록할 수 없습니다. 문의를 다시 확인해주세요."),
 	FAQ_DRAFT_CONFLICT(HttpStatus.CONFLICT, "SUPPORT_07", "공개 FAQ 또는 저장된 초안이 바뀌었습니다. 현재 입력을 확인한 뒤 최신 상태를 불러와 주세요."),
 	FAQ_DRAFT_INVALID(HttpStatus.BAD_REQUEST, "SUPPORT_08", "FAQ 문답, 항목 ID, 링크 및 전체 분량을 확인해 주세요."),
+	SUPPORT_IMAGE_INVALID(HttpStatus.BAD_REQUEST, "SUPPORT_09", "4,096px 이하, 총 800만 화소 이하의 JPEG 또는 PNG 사진 한 장을 선택해 주세요."),
+	SUPPORT_IMAGE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "SUPPORT_10", "문의 사진은 2MB 이하만 등록할 수 있습니다."),
 	CATEGORY_UNAVAILABLE(HttpStatus.NOT_FOUND, "PRODUCTS_08", "카테고리를 이용할 수 없습니다."),
 	CATEGORY_NAME_CONFLICT(HttpStatus.CONFLICT, "PRODUCTS_09", "이미 등록된 카테고리 이름입니다."),
 	ALREADY_EXIST_PRODUCTS(HttpStatus.CONFLICT, "PRODUCTS_01", "이미 등록된 상품입니다."),

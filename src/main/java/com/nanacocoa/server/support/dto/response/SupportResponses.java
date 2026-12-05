@@ -18,14 +18,16 @@ public final class SupportResponses {
     }
     public record Page(List<Summary> items, int page, boolean hasNext) {}
     public record FollowUp(String question, LocalDateTime askedAt, String reply, LocalDateTime repliedAt) {}
+    public record Attachment(String mediaType, byte[] content) {}
     public record Detail(Long id, String title, String body, String orderId, Inquiry.Status status,
                          LocalDateTime createdAt, String replyBody, LocalDateTime repliedAt,
-                         @JsonInclude(JsonInclude.Include.NON_NULL) FollowUp followUp) {
-        public static Detail from(Inquiry i, String orderId) {
+                         @JsonInclude(JsonInclude.Include.NON_NULL) FollowUp followUp,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) Boolean hasAttachment) {
+        public static Detail from(Inquiry i, String orderId, boolean hasAttachment) {
             FollowUp followUp = i.getFollowUpQuestionAt() == null ? null : new FollowUp(i.getFollowUpQuestion(),
                     i.getFollowUpQuestionAt(), i.getFollowUpReply(), i.getFollowUpRepliedAt());
             return new Detail(i.getId(), i.getTitle(), i.getBody(), orderId, i.getStatus(),
-                    i.getCreatedAt(), i.getReplyBody(), i.getRepliedAt(), followUp);
+                    i.getCreatedAt(), i.getReplyBody(), i.getRepliedAt(), followUp, hasAttachment ? true : null);
         }
     }
     public record Receipt(Detail inquiry, boolean replayed) {}

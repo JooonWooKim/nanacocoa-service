@@ -10,15 +10,19 @@
     return node;
   }
 
-  async function call(url, options = {}) {
-    const response = await requestAuth(url, {cache: "no-store", ...options});
-    const body = await readJson(response);
+  async function checked(response) {
     if (!response.ok) {
+      const body = await readJson(response);
       const error = new Error(body.error || "요청을 처리하지 못했습니다.");
       error.status = response.status;
       error.code = body.code;
       throw error;
     }
+    return response;
+  }
+
+  async function call(url, options = {}) {
+    const body = await readJson(await checked(await requestAuth(url, {cache: "no-store", ...options})));
     return url === "/api/auth/session" ? body : body.data;
   }
 
@@ -121,6 +125,10 @@
   const previous = page.querySelector("[data-support-prev]");
   const next = page.querySelector("[data-support-next]");
   const create = page.querySelector("[data-support-create]");
+  const photoInput = create?.elements.photo;
+  const preview = photoInput && create.querySelector("[data-support-photo-preview]");
+  const removePhoto = photoInput && create.querySelector("[data-support-photo-remove]");
+  const photoFeedback = photoInput && create.querySelector("[data-support-photo-feedback]");
   const reply = page.querySelector("[data-support-reply]");
   const followUp = page.querySelector("[data-support-follow-up]");
   const followUpReply = page.querySelector("[data-support-follow-up-reply]");
@@ -135,6 +143,9 @@
   const submissions = new Map();
   let active;
   let busy = false;
+  let previewUrl;
+  let attachmentUrl;
+  let attachmentRequest;
 
   function begin() {
     active?.abort();
@@ -143,6 +154,7 @@
   }
 
   function clearDetail() {
+    clearAttachment();
     selectedId = null;
     detail.replaceChildren();
     detail.hidden = true;
@@ -163,6 +175,8 @@
     list.replaceChildren();
     if (create) {
       create.reset();
+      clearPhotoSelection();
+      lockPhotoSelection(false);
       create.elements.orderId.replaceChildren(new Option("연결하지 않음", ""));
       const orders = create.querySelector("[data-support-orders]");
       orders.disabled = orders.hidden = false;
@@ -196,11 +210,106 @@
     if (!signal.aborted) account = session.checkoutAccount;
   }
 
+  function clearAttachment() {
+    attachmentRequest?.abort();
+    attachmentRequest = null;
+    if (attachmentUrl) URL.revokeObjectURL(attachmentUrl);
+    attachmentUrl = null;
+  }
+
+  function attachmentControls(id) {
+    const section = element("section", "");
+    const button = element("button", "첨부 사진 보기");
+    button.type = "button";
+    const image = element("img", "", "support-attachment-image");
+    image.hidden = true;
+    image.alt = "문의에 첨부된 사진";
+    const feedback = element("p", "");
+    feedback.setAttribute("role", "status");
+    button.addEventListener("click", async () => {
+      if (!image.hidden) {
+        clearAttachment();
+        image.removeAttribute("src");
+        image.hidden = true;
+        button.textContent = "첨부 사진 보기";
+        return;
+      }
+      if (attachmentRequest) return;
+      const request = new AbortController();
+      attachmentRequest = request;
+      const {signal} = request;
+      button.disabled = true;
+      feedback.textContent = "사진을 불러오는 중입니다.";
+      try {
+        await assertAccount(signal);
+        if (signal.aborted) return;
+        const response = await checked(await fetch(`${endpoint}/${encodeURIComponent(id)}/attachment`, {
+          credentials: "same-origin", cache: "no-store", signal,
+        }));
+        const photo = await response.blob();
+        if (signal.aborted) return;
+        await assertAccount(signal);
+        if (signal.aborted) return;
+        attachmentUrl = URL.createObjectURL(photo);
+        image.src = attachmentUrl;
+        image.hidden = false;
+        button.textContent = "첨부 사진 닫기";
+        feedback.textContent = "";
+      } catch (error) {
+        if (signal.aborted) return;
+        if (error.status === 401 || error.status === 403) failure(error);
+        else feedback.textContent = "사진을 불러오지 못했습니다. 다시 시도해 주세요.";
+      } finally {
+        if (attachmentRequest === request) {
+          attachmentRequest = null;
+          button.disabled = false;
+        }
+      }
+    });
+    section.append(button, image, feedback);
+    return section;
+  }
+
+  function clearPhotoSelection() {
+    if (!photoInput) return;
+    photoInput.value = "";
+    updatePhotoSelection();
+  }
+
+  function photoError(file) {
+    if (!file) return "";
+    if (file.size > 2 * 1024 * 1024) return "2MB 이하의 사진을 선택해 주세요.";
+    const allowed = file.type ? ["image/jpeg", "image/png"].includes(file.type) : /\.(jpe?g|png)$/i.test(file.name);
+    return allowed && file.size ? "" : "JPEG 또는 PNG 사진을 선택해 주세요.";
+  }
+
+  function updatePhotoSelection() {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
+    preview.removeAttribute("src");
+    preview.hidden = true;
+    const file = photoInput.files[0];
+    const error = photoError(file);
+    photoFeedback.textContent = error;
+    removePhoto.hidden = !file;
+    if (file && !error) {
+      previewUrl = URL.createObjectURL(file);
+      preview.src = previewUrl;
+      preview.hidden = false;
+    }
+  }
+
+  function lockPhotoSelection(locked) {
+    if (photoInput) photoInput.disabled = removePhoto.disabled = locked;
+  }
+
   function displayDetail(row) {
+    clearAttachment();
     selectedId = row.id;
     detail.replaceChildren(element("h2", row.title), element("p", row.body, "support-text"),
       element("p", "접수: " + row.createdAt + " UTC"));
     if (row.orderId) detail.append(element("p", "관련 주문: " + row.orderId));
+    if (row.hasAttachment) detail.append(attachmentControls(row.id));
     detail.append(element("h3", row.status === "ANSWERED" ? "운영자 답변" : "답변 대기"));
     if (row.status === "ANSWERED") {
       detail.append(element("p", row.replyBody, "support-text"), element("p", "답변: " + row.repliedAt + " UTC"));
@@ -279,24 +388,36 @@
     }
   }
 
-  async function write(form, url, payload, notice, key) {
+  async function write(form, url, payload, notice, key, photo) {
     if (busy) return;
     const {signal} = begin();
     busy = true;
     const button = form.querySelector('[type="submit"]');
     button.disabled = true;
+    if (form === create) lockPhotoSelection(true);
     status.textContent = "저장 중입니다.";
     try {
       await assertAccount(signal);
       const headers = {"X-Checkout-Account": account};
       if (key) headers["Idempotency-Key"] = key;
-      const row = await call(url, {method: "POST", headers, body: JSON.stringify(payload), signal});
+      let body = JSON.stringify(payload);
+      if (photo) {
+        const formData = new FormData();
+        formData.append("inquiry", new Blob([body], {type: "application/json"}));
+        formData.append("photo", photo);
+        body = formData;
+      }
+      const row = await call(url, {method: "POST", headers, body, signal});
       if (signal.aborted) return;
       await assertAccount(signal);
       if (signal.aborted) return;
       if (row.id !== selectedId) clearDetail();
       submissions.delete(form);
       form.reset();
+      if (form === create) {
+        clearPhotoSelection();
+        lockPhotoSelection(false);
+      }
       displayDetail(row);
       busy = button.disabled = false;
       const refreshed = loadList(0, true);
@@ -308,20 +429,28 @@
     } catch (error) {
       if (!signal.aborted) failure(error, "저장 결과를 확인하지 못했습니다. 내용을 확인한 뒤 다시 시도해주세요.");
     } finally {
-      if (!signal.aborted) busy = button.disabled = false;
+      if (!signal.aborted) {
+        busy = button.disabled = false;
+        if (form === create) lockPhotoSelection(false);
+      }
     }
   }
 
-  function writeWithKey(form, url, payload, notice) {
+  function writeWithKey(form, url, payload, notice, photo = null) {
     if (busy) return;
     const fingerprint = JSON.stringify([url, payload]);
     const saved = submissions.get(form);
-    const key = saved?.fingerprint === fingerprint ? saved.key : randomUuid();
-    submissions.set(form, {fingerprint, key});
-    write(form, url, payload, notice, key);
+    const key = saved?.fingerprint === fingerprint && saved.photo === photo ? saved.key : randomUuid();
+    submissions.set(form, {fingerprint, key, photo});
+    write(form, url, payload, notice, key, photo);
   }
 
   if (create) {
+    photoInput?.addEventListener("change", updatePhotoSelection);
+    removePhoto?.addEventListener("click", () => {
+      clearPhotoSelection();
+      photoInput.focus();
+    });
     const orderButton = create.querySelector("[data-support-orders]");
     const orderStatus = create.querySelector("[data-support-order-status]");
     orderButton.addEventListener("click", async () => {
@@ -348,9 +477,16 @@
     create.addEventListener("submit", event => {
       event.preventDefault();
       if (busy) return;
+      const photo = photoInput?.files[0] ?? null;
+      const error = photoError(photo);
+      if (error) {
+        photoFeedback.textContent = error;
+        photoInput.focus();
+        return;
+      }
       const fields = create.elements;
       const payload = {title: fields.title.value.trim(), body: fields.body.value.trim(), orderId: fields.orderId.value || null};
-      writeWithKey(create, endpoint, payload, "문의가 접수됐습니다.");
+      writeWithKey(create, endpoint, payload, "문의가 접수됐습니다.", photo);
     });
   }
   if (reply) {
