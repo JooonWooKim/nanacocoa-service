@@ -9,6 +9,8 @@ import com.nanacocoa.server.order.repository.OrderRepository;
 import com.nanacocoa.server.support.dto.reqeust.SupportRequests;
 import com.nanacocoa.server.support.dto.response.SupportResponses.*;
 import com.nanacocoa.server.support.entity.Inquiry;
+import com.nanacocoa.server.support.entity.InquiryAttachment;
+import com.nanacocoa.server.support.repository.InquiryAttachmentRepository;
 import com.nanacocoa.server.support.repository.InquiryRepository;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -23,6 +25,7 @@ import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import static com.nanacocoa.server.common.exception.ErrorCode.*;
 
@@ -33,11 +36,25 @@ public class SupportService {
     private final MemberRepository members;
     private final OrderRepository orders;
     private final InquiryRepository inquiries;
+    private final InquiryAttachmentRepository attachments;
 
     public List<Faq> faq() { return faq.entries(); }
 
     @Transactional
     public Receipt create(SupportRequests.Create input, String suppliedKey, String account, UserDetailsImpl user) {
+        return createInquiry(input, null, suppliedKey, account, user);
+    }
+
+    @Transactional
+    public Receipt createWithAttachment(SupportRequests.Create input, List<MultipartFile> files, String suppliedKey,
+                                        String account, UserDetailsImpl user) {
+        memberId(user);
+        if (files.size() != 1) throw new NanacocoaException(SUPPORT_IMAGE_INVALID);
+        return createInquiry(input, InquiryImage.prepare(files.get(0)), suppliedKey, account, user);
+    }
+
+    private Receipt createInquiry(SupportRequests.Create input, InquiryImage.Prepared photo, String suppliedKey,
+                                  String account, UserDetailsImpl user) {
         Long memberId = memberId(user);
         // Serialize inquiry submission for this member, including replays after an ambiguous response.
         var owner = members.findByIdForUpdate(memberId).orElseThrow(() -> new NanacocoaException(AUTHENTICATION_REQUIRED));
@@ -49,7 +66,10 @@ public class SupportService {
         String number = input.orderId() == null ? null : required(input.orderId(), 64);
         if (previous.isPresent()) {
             Detail saved = detail(previous.get());
-            if (!title.equals(saved.title()) || !body.equals(saved.body()) || !Objects.equals(number, saved.orderId())) {
+            String savedDigest = attachments.findSourceDigest(saved.id()).orElse(null);
+            String submittedDigest = photo == null ? null : photo.sourceSha256();
+            if (!title.equals(saved.title()) || !body.equals(saved.body()) || !Objects.equals(number, saved.orderId())
+                    || !Objects.equals(submittedDigest, savedDigest)) {
                 throw new NanacocoaException(SUPPORT_REQUEST_CONFLICT);
             }
             return new Receipt(saved, true);
@@ -58,7 +78,10 @@ public class SupportService {
                 .filter(order -> number.equals(order.getOrderId()))
                 .orElseThrow(() -> new NanacocoaException(NOT_FOUND_ORDER)).getId();
         var saved = inquiries.save(new Inquiry(memberId, orderId, key, title, body, now()));
-        return new Receipt(Detail.from(saved, number), false);
+        if (photo != null) {
+            attachments.save(new InquiryAttachment(saved.getId(), photo.mediaType(), photo.sourceSha256(), photo.content()));
+        }
+        return new Receipt(Detail.from(saved, number, photo != null), false);
     }
 
     @Transactional(readOnly = true)
@@ -88,6 +111,26 @@ public class SupportService {
     public Detail adminDetail(String id, UserDetailsImpl user) {
         requireAdmin(user);
         return detail(inquiries.findById(inquiryId(id)).orElseThrow(() -> new NanacocoaException(SUPPORT_NOT_FOUND)));
+    }
+
+    @Transactional(readOnly = true)
+    public Attachment ownAttachment(String id, UserDetailsImpl user) {
+        Long inquiryId = inquiryId(id);
+        if (inquiries.findByIdAndMemberId(inquiryId, memberId(user)).isEmpty()) {
+            throw new NanacocoaException(SUPPORT_NOT_FOUND);
+        }
+        return attachment(inquiryId);
+    }
+
+    @Transactional(readOnly = true)
+    public Attachment adminAttachment(String id, UserDetailsImpl user) {
+        requireAdmin(user);
+        return attachment(inquiryId(id));
+    }
+
+    private Attachment attachment(Long id) {
+        var image = attachments.findById(id).orElseThrow(() -> new NanacocoaException(SUPPORT_NOT_FOUND));
+        return new Attachment(image.getMediaType(), image.getPhoto());
     }
 
     @Transactional
@@ -148,7 +191,8 @@ public class SupportService {
 
     private Detail detail(Inquiry inquiry) {
         Long record = inquiry.getOrderRecordId();
-        return Detail.from(inquiry, record == null ? null : orders.findById(record).map(Order::getOrderId).orElse(null));
+        String number = record == null ? null : orders.findById(record).map(Order::getOrderId).orElse(null);
+        return Detail.from(inquiry, number, attachments.existsById(inquiry.getId()));
     }
 
     private static Long memberId(UserDetailsImpl user) {

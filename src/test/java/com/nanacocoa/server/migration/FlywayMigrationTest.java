@@ -43,7 +43,7 @@ class FlywayMigrationTest {
 				.dataSource(url, username, "")
 				.locations("classpath:db/migration")
 				.load();
-		assertThat(allMigrations.migrate().migrationsExecuted).isEqualTo(17);
+		assertThat(allMigrations.migrate().migrationsExecuted).isEqualTo(18);
 
 		try (Connection connection = DriverManager.getConnection(url, username, "");
 			 Statement statement = connection.createStatement();

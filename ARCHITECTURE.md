@@ -32,7 +32,7 @@ API를 제공합니다. MySQL은 영구 데이터의 기준 저장소이고, Red
 | `order` | 서버 가격 기반 주문과 배송 정보 | `OrderController` / `OrderService` | `OrderRepository` |
 | `payment` | 승인, 취소, 멱등성, 락, 복구 | `PaymentController` / `PaymentFacade` | 결제 Repository |
 | `policy` | 승인 정책 게시·원문 보존·가입 동의 | `PolicyController` / `PolicyService` | 파일 스냅샷·동의 Repository |
-| `support` | 공개 FAQ, 운영자 FAQ 초안, 회원 문의·선택 주문, 운영자 답변과 추가 대화 | `SupportController` / `SupportOperationsController` → `SupportService`, `FaqDraftController` → `FaqDraftService` | 검토형 FAQ 파일·`InquiryRepository`·`FaqDraftRepository` |
+| `support` | 공개 FAQ, 운영자 FAQ 초안, 회원 문의·선택 주문·비공개 사진, 운영자 답변과 추가 대화 | `SupportController` / `SupportOperationsController` → `SupportService`, `FaqDraftController` → `FaqDraftService` | 검토형 FAQ 파일·`InquiryRepository`·`InquiryAttachmentRepository`·`FaqDraftRepository` |
 | `notification` | 결제·출고·환불·문의 답변·재입고 알림, 회원 읽음, 운영자 재시도 | `NotificationController` → `NotificationService`, `NotificationWorker` → `NotificationPublisher` | `OrderNotificationRepository` |
 | `common` | 응답, 예외, 보안, 세션, 사용자 상세, 요청 추적 | 공통 프레임워크 어댑터 | 회원 조회는 기록된 예외 |
 

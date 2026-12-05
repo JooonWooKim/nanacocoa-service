@@ -18,6 +18,14 @@
       <p>비밀번호, 카드번호 등 민감한 정보는 입력하지 마세요.</p>
       <label>제목 <input name="title" required maxlength="100"></label>
       <label>문의 내용 <textarea name="body" required maxlength="2000" rows="5"></textarea></label>
+      <label>사진 (선택)
+        <input type="file" name="photo" accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+          aria-describedby="support-photo-guide support-photo-feedback">
+      </label>
+      <p id="support-photo-guide">JPEG 또는 PNG 한 장, 2MB까지 첨부할 수 있습니다.</p>
+      <img class="support-attachment-image" data-support-photo-preview alt="선택한 문의 사진 미리보기" hidden>
+      <button type="button" data-support-photo-remove hidden>선택한 사진 제거</button>
+      <p id="support-photo-feedback" role="status" data-support-photo-feedback></p>
       <label>관련 주문 (선택) <select name="orderId"><option value="">연결하지 않음</option></select></label>
       <button type="button" data-support-orders>내 주문 불러오기</button>
       <p role="status" data-support-order-status></p>

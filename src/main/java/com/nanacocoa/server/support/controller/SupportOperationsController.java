@@ -7,6 +7,7 @@ import com.nanacocoa.server.support.dto.response.SupportResponses.*;
 import com.nanacocoa.server.support.service.SupportService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -27,6 +28,13 @@ public class SupportOperationsController {
     public ResponseEntity<SuccessMessage<Detail>> detail(@PathVariable String id,
             @AuthenticationPrincipal UserDetailsImpl user) {
         return response("운영 문의 상세 조회 성공", support.adminDetail(id, user));
+    }
+
+    @GetMapping("/{id}/attachment")
+    public ResponseEntity<byte[]> attachment(@PathVariable String id, @AuthenticationPrincipal UserDetailsImpl user) {
+        Attachment photo = support.adminAttachment(id, user);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .contentType(MediaType.parseMediaType(photo.mediaType())).body(photo.content());
     }
 
     @PostMapping("/{id}/reply")

@@ -626,3 +626,16 @@ CREATE TABLE support_faq_draft (
 
 INSERT INTO support_faq_draft (id, revision) VALUES (1, 0);
 ```
+
+## `src/main/resources/db/migration/V21__support_inquiry_attachment.sql`
+
+```sql
+CREATE TABLE support_inquiry_attachments (
+    inquiry_id BIGINT PRIMARY KEY,
+    media_type VARCHAR(16) NOT NULL,
+    source_sha256 VARCHAR(64) NOT NULL,
+    photo MEDIUMBLOB NOT NULL,
+    CONSTRAINT fk_support_attachment_inquiry FOREIGN KEY (inquiry_id) REFERENCES support_inquiries(id),
+    CONSTRAINT ck_support_attachment_media_type CHECK (media_type IN ('image/jpeg', 'image/png'))
+);
+```
