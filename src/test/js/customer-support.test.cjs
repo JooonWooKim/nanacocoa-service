@@ -16,7 +16,7 @@ class Element {
   append(...children) { this.children.push(...children); }
   reset() { for (const item of Object.values(this.elements)) item.value = ""; }
 }
-function harness(handler, search = "", session = () => ({authenticated: true, checkoutAccount: "fixture"})) {
+function harness(handler, search = "", session = () => ({authenticated: true, checkoutAccount: "fixture"}), admin = false) {
   const nodes = new Map();
   function node(key) {
     if (!nodes.has(key)) nodes.set(key, new Element());
@@ -25,8 +25,16 @@ function harness(handler, search = "", session = () => ({authenticated: true, ch
   const form = node("[data-support-create]");
   form.elements = {title: new Element(), body: new Element(), orderId: new Element()};
   form.querySelector = node;
-  const root = {dataset: {}, querySelector: selector => /create|filter|reply/.test(selector)
-    && !selector.includes("create") ? null : node(selector)};
+  const forms = ["create", "follow-up", "reply", "follow-up-reply"];
+  for (const name of forms.slice(1)) {
+    const form = node(`[data-support-${name}]`);
+    form.elements = {body: new Element()};
+    form.querySelector = key => node(`${name} ${key}`);
+    form.hidden = true;
+  }
+  const absent = admin ? ["create", "follow-up"] : ["reply", "follow-up-reply", "filter"];
+  const root = {dataset: {supportInquiries: admin ? "admin" : ""},
+    querySelector: selector => absent.some(name => selector === `[data-support-${name}]`) ? null : node(selector)};
   const events = {};
   const calls = [];
   let keys = 0;
@@ -40,7 +48,8 @@ function harness(handler, search = "", session = () => ({authenticated: true, ch
     requestAuth: async (url, options) => {
       calls.push({url, options});
       if (url === "/api/auth/session") return {ok: true, ...session()};
-      if (url.includes("?page")) return {ok: true, data: {items: [], page: 0, hasNext: false}};
+      if (url.includes("?page")) return {ok: true, data: {items: admin ? [{id: 42, status: "ANSWERED", followUpStatus: "PENDING"}] : [],
+        page: 0, hasNext: false}};
       return handler(url, options);
     },
     readJson: async response => response,
@@ -107,4 +116,72 @@ test("계정을 바꾸면 알림으로 연 문의의 늦은 답변을 폐기한�
   assert.equal(h.node("[data-support-detail]").children.length, 0);
   assert.equal(h.node("[data-support-private]").hidden, true);
   assert.equal(h.node("[data-support-login]").hidden, false);
+});
+
+test("추가 질문은 응답 유실 시 입력과 요청 키를 유지하고 성공하면 대화에 표시한다", async () => {
+  const detail = {id: 42, title: "합성 문의", body: "본문", status: "ANSWERED", replyBody: "최초 답변"};
+  let attempts = 0;
+  const h = harness((url, options) => {
+    if (options.method !== "POST") return {ok: true, data: detail};
+    if (++attempts === 1) throw new Error("응답 유실");
+    return {ok: true, data: {...detail, followUp: {question: "<b>추가 질문</b>", askedAt: "2026-12-05T00:00:00"}}};
+  }, "?inquiryId=42");
+  await tick();
+  const form = h.node("[data-support-follow-up]");
+  assert.equal(form.hidden, false);
+  form.elements.body.value = "<b>추가 질문</b>";
+  form.events.submit({preventDefault() {}});
+  await tick();
+  assert.equal(form.elements.body.value, "<b>추가 질문</b>");
+  form.events.submit({preventDefault() {}});
+  await tick();
+  assert.equal(form.hidden, true);
+  const writes = h.calls.filter(({options}) => options.method === "POST");
+  assert.deepEqual(writes.map(({url}) => url), Array(2).fill("/api/support/inquiries/42/follow-up"));
+  assert.deepEqual(writes.map(({options}) => options.headers["Idempotency-Key"]), ["key-1", "key-1"]);
+  assert.ok(h.node("[data-support-detail]").children.some(node => node.textContent === "<b>추가 질문</b>"));
+});
+
+test("운영자는 추가 답변 대기 목록에서 최초 답변과 별도로 추가 답변을 확정한다", async () => {
+  const detail = {id: 42, title: "합성 문의", body: "본문", status: "ANSWERED", replyBody: "최초 답변",
+    followUp: {question: "추가 질문", askedAt: "2026-12-05T00:00:00"}};
+  const h = harness((url, options) => ({ok: true, data: options.method === "POST"
+    ? {...detail, followUp: {...detail.followUp, reply: "추가 답변", repliedAt: "2026-12-05T01:00:00"}}
+    : detail}), "", () => ({authenticated: true, checkoutAccount: "operator", admin: true}), true);
+  await tick();
+  const filter = h.node("[data-support-filter]");
+  filter.value = "FOLLOW_UP_PENDING";
+  await filter.events.change();
+  assert.match(h.calls.filter(({url}) => url.includes("?page")).at(-1).url, /status=FOLLOW_UP_PENDING$/);
+  await h.node("[data-support-list]").children[0].children[0].events.click();
+  const form = h.node("[data-support-follow-up-reply]");
+  assert.equal(form.hidden, false);
+  assert.equal(h.node("[data-support-reply]").hidden, true);
+  form.elements.body.value = "추가 답변";
+  form.events.submit({preventDefault() {}});
+  await tick();
+  const write = h.calls.find(({options}) => options.method === "POST");
+  assert.equal(write.url, "/api/admin/support/inquiries/42/follow-up/reply");
+  assert.equal(write.options.headers["X-Checkout-Account"], "operator");
+  assert.equal(form.hidden, true);
+  assert.ok(h.node("[data-support-detail]").children.some(node => node.textContent === "추가 답변"));
+});
+
+test("추가 질문 응답이 오는 동안 계정이 바뀌면 입력과 이전 문의를 지운다", async () => {
+  const detail = {id: 42, title: "합성 문의", body: "본문", status: "ANSWERED", replyBody: "최초 답변"};
+  let checkoutAccount = "owner", finish;
+  const h = harness((url, options) => options.method === "POST"
+    ? new Promise(resolve => { finish = resolve; }) : {ok: true, data: detail}, "?inquiryId=42",
+  () => ({authenticated: true, checkoutAccount}));
+  await tick();
+  const form = h.node("[data-support-follow-up]");
+  form.elements.body.value = "이전 계정 입력";
+  form.events.submit({preventDefault() {}});
+  await tick();
+  checkoutAccount = "other";
+  finish({ok: true, data: {...detail, followUp: {question: "이전 계정 입력"}}});
+  await tick();
+  assert.equal(form.elements.body.value, "");
+  assert.equal(h.node("[data-support-detail]").children.length, 0);
+  assert.equal(h.node("[data-support-private]").hidden, true);
 });

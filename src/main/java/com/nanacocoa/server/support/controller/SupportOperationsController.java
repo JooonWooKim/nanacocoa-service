@@ -37,6 +37,17 @@ public class SupportOperationsController {
         return response("문의 답변 저장 성공", support.reply(id, input, account, user));
     }
 
+    @PostMapping("/{id}/follow-up/reply")
+    public ResponseEntity<SuccessMessage<Detail>> replyToFollowUp(@PathVariable String id,
+            @RequestBody SupportRequests.Reply input,
+            @RequestHeader(value = "Idempotency-Key", required = false) String key,
+            @RequestHeader(value = "X-Checkout-Account", required = false) String account,
+            @AuthenticationPrincipal UserDetailsImpl user) {
+        Receipt result = support.replyToFollowUp(id, input, key, account, user);
+        return ResponseEntity.status(result.replayed() ? 200 : 201).cacheControl(CacheControl.noStore())
+                .body(new SuccessMessage<>("추가 답변 저장 성공", result.inquiry()));
+    }
+
     private static <T> ResponseEntity<SuccessMessage<T>> response(String message, T data) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new SuccessMessage<>(message, data));
     }

@@ -12,6 +12,7 @@ import com.nanacocoa.server.support.entity.Inquiry;
 import com.nanacocoa.server.support.repository.InquiryRepository;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -76,6 +77,7 @@ public class SupportService {
         requireAdmin(user);
         Pageable pageable = pagination(page);
         if (status == null) return list(inquiries.findAllInquiries(pageable));
+        if (status.equals("FOLLOW_UP_PENDING")) return list(inquiries.findPendingFollowUps(pageable));
         Inquiry.Status filter;
         try { filter = Inquiry.Status.valueOf(status); }
         catch (IllegalArgumentException invalid) { throw new NanacocoaException(INVALID_REQUEST); }
@@ -98,6 +100,46 @@ public class SupportService {
         if (inquiry.getStatus() == Inquiry.Status.ANSWERED) throw new NanacocoaException(SUPPORT_REPLY_CONFLICT);
         inquiry.answer(body, operator.getId(), now());
         return detail(inquiry);
+    }
+
+    @Transactional
+    public Receipt askFollowUp(String id, SupportRequests.Reply input, String suppliedKey, String account,
+                               UserDetailsImpl user) {
+        Long memberId = memberId(user);
+        var owner = members.findById(memberId).orElseThrow(() -> new NanacocoaException(AUTHENTICATION_REQUIRED));
+        verifyAccount(account, owner);
+        var inquiry = inquiries.findOwnedForUpdate(inquiryId(id), memberId)
+                .orElseThrow(() -> new NanacocoaException(SUPPORT_NOT_FOUND));
+        String body = required(input.body(), 2000);
+        String key = key(suppliedKey);
+        if (key.equals(inquiry.getFollowUpQuestionKey()) && body.equals(inquiry.getFollowUpQuestion())) {
+            return new Receipt(detail(inquiry), true);
+        }
+        if (inquiry.getStatus() != Inquiry.Status.ANSWERED || inquiry.followUpStatus() != null) {
+            throw new NanacocoaException(SUPPORT_FOLLOW_UP_CONFLICT);
+        }
+        inquiry.addFollowUpQuestion(body, key, now());
+        return new Receipt(detail(inquiry), false);
+    }
+
+    @Transactional
+    public Receipt replyToFollowUp(String id, SupportRequests.Reply input, String suppliedKey, String account,
+                                   UserDetailsImpl user) {
+        var operator = adminMember(user);
+        verifyAccount(account, operator);
+        var inquiry = inquiries.findForUpdate(inquiryId(id))
+                .orElseThrow(() -> new NanacocoaException(SUPPORT_NOT_FOUND));
+        String body = required(input.body(), 2000);
+        String key = key(suppliedKey);
+        if (key.equals(inquiry.getFollowUpReplyKey()) && body.equals(inquiry.getFollowUpReply())
+                && operator.getId().equals(inquiry.getFollowUpRepliedBy())) {
+            return new Receipt(detail(inquiry), true);
+        }
+        if (inquiry.followUpStatus() != Inquiry.FollowUpStatus.PENDING) {
+            throw new NanacocoaException(SUPPORT_FOLLOW_UP_CONFLICT);
+        }
+        inquiry.answerFollowUp(body, key, operator.getId(), now());
+        return new Receipt(detail(inquiry), false);
     }
 
     private static Page list(Slice<Inquiry> page) {
@@ -156,5 +198,5 @@ public class SupportService {
         throw new NanacocoaException(INVALID_REQUEST);
     }
 
-    private static LocalDateTime now() { return LocalDateTime.now(ZoneOffset.UTC); }
+    private static LocalDateTime now() { return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS); }
 }

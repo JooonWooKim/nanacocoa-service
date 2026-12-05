@@ -1,12 +1,15 @@
 package com.nanacocoa.server.notification;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nanacocoa.server.common.userdetails.UserDetailsImpl;
 import com.nanacocoa.server.member.entity.Member;
 import com.nanacocoa.server.member.repository.MemberRepository;
 import com.nanacocoa.server.notification.entity.OrderNotification;
 import com.nanacocoa.server.notification.repository.OrderNotificationRepository;
 import com.nanacocoa.server.notification.service.NotificationPublisher;
 import com.nanacocoa.server.notification.service.NotificationWorker;
+import com.nanacocoa.server.support.dto.reqeust.SupportRequests;
+import com.nanacocoa.server.support.service.SupportService;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Map;
@@ -62,6 +65,7 @@ class OrderNotificationIntegrationTest {
     @Autowired PasswordEncoder passwords;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired SupportService support;
 
     Member member(boolean admin) {
         var m = Member.builder().email(UUID.randomUUID()+"@example.test").name("합성 회원")
@@ -203,7 +207,7 @@ class OrderNotificationIntegrationTest {
         var body = "{\"body\":\"synthetic private reply\"}";
         var orderJob = pending(owner);
         worker.run();
-        assertThat(rows.existsByInquiryId(Long.valueOf(id))).isFalse();
+        assertThat(rows.existsByInquiryIdAndEventType(Long.valueOf(id), OrderNotification.Type.SUPPORT_ANSWERED)).isFalse();
         mvc.perform(post(reply).session(admin).with(csrf(mvc)).contentType("application/json").content(body))
                 .andExpect(status().isOk());
         mvc.perform(post(reply).session(admin).with(csrf(mvc)).contentType("application/json").content(body))
@@ -212,7 +216,7 @@ class OrderNotificationIntegrationTest {
                 LocalDateTime.class, Long.valueOf(id))).isNotNull();
         var paused = new NotificationWorker(rows, publisher, "2026-01-01T00:00:00Z", false, "");
         paused.run();
-        assertThat(rows.existsByInquiryId(Long.valueOf(id))).isFalse();
+        assertThat(rows.existsByInquiryIdAndEventType(Long.valueOf(id), OrderNotification.Type.SUPPORT_ANSWERED)).isFalse();
         var supportCutoff = LocalDateTime.parse("2026-02-01T00:00:00");
         sql.update("update support_inquiries set notification_confirmed_at=? where id=?",supportCutoff,Long.valueOf(id));
         var event = rows.undiscoveredReplies(supportCutoff).stream()
@@ -280,6 +284,66 @@ class OrderNotificationIntegrationTest {
         mvc.perform(get(API).session(login(owner))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items.length()").value(1))
                 .andExpect(jsonPath("$.data.items[0].inquiryId").value(Long.toString(eligible)));
+    }
+
+    @Test void followUpAlertKeepsOriginalReadStateAndSurvivesRetryAndConcurrentScans() throws Exception {
+        var owner = member(false);
+        var operator = member(true);
+        var ownerUser = new UserDetailsImpl(owner, owner.getEmail());
+        var operatorUser = new UserDetailsImpl(operator, operator.getEmail());
+        var noticeType = OrderNotification.Type.SUPPORT_FOLLOW_UP;
+        Long inquiry = support.create(new SupportRequests.Create("합성 제목", "합성 문의", null),
+                UUID.randomUUID().toString(), null, ownerUser).inquiry().id();
+        String id = inquiry.toString();
+        support.reply(id, new SupportRequests.Reply("최초 답변"), null, operatorUser);
+        worker.run();
+        Long original = sql.queryForObject("select id from order_notifications where inquiry_id=?", Long.class, inquiry);
+        var ownerSession = login(owner);
+        mvc.perform(put(API + "/" + original + "/read").session(ownerSession).with(csrf(mvc))).andExpect(status().isOk());
+        var readAt = rows.findById(original).orElseThrow().getReadAt();
+        assertThat(readAt).isNotNull();
+
+        support.askFollowUp(id, new SupportRequests.Reply("추가 질문"), UUID.randomUUID().toString(), null, ownerUser);
+        String key = UUID.randomUUID().toString();
+        var answer = new SupportRequests.Reply("추가 답변 원문");
+        transactions.executeWithoutResult(tx -> {
+            support.replyToFollowUp(id, answer, key, null, operatorUser);
+            tx.setRollbackOnly();
+        });
+        worker.run();
+        assertThat(rows.existsByInquiryIdAndEventType(inquiry, noticeType)).isFalse();
+        support.replyToFollowUp(id, answer, key, null, operatorUser);
+        assertThat(support.replyToFollowUp(id, answer, key, null, operatorUser).replayed()).isTrue();
+
+        doThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic")).when(rows).flush();
+        try {
+            for (int i = 0; i < 3; i++) worker.run();
+        } finally {
+            reset(rows);
+        }
+        Long followUp = sql.queryForObject("select id from order_notifications where inquiry_id=? and event_type=?",
+                Long.class, inquiry, noticeType.name());
+        assertThat(rows.findById(followUp).orElseThrow().getStatus()).isEqualTo(OrderNotification.Status.FAILED);
+        mvc.perform(post(ADMIN + "/" + followUp + "/retry").session(login(operator)).with(csrf(mvc)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.inquiryId").value(id));
+        var threads = Executors.newFixedThreadPool(2);
+        try {
+            var a = threads.submit(worker::run);
+            var b = threads.submit(worker::run);
+            a.get(15, TimeUnit.SECONDS);
+            b.get(15, TimeUnit.SECONDS);
+        } finally {
+            threads.shutdownNow();
+        }
+        assertThat(rows.findById(original).orElseThrow().getReadAt()).isEqualTo(readAt);
+        assertThat(rows.findById(followUp).orElseThrow().getAttemptCount()).isEqualTo(4);
+        mvc.perform(get(API).session(ownerSession)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(2))
+                .andExpect(jsonPath("$.data.items[?(@.id == " + followUp + ")].type").value("SUPPORT_FOLLOW_UP"))
+                .andExpect(jsonPath("$.data.items[?(@.id == " + followUp + ")].inquiryId").value(id))
+                .andExpect(jsonPath("$.data.items[?(@.id == " + followUp + ")].followUp").isEmpty())
+                .andExpect(jsonPath("$.data.unreadCount").value(1));
+        mvc.perform(get(API).session(login(member(false)))).andExpect(jsonPath("$.data.items").isEmpty());
     }
 
     private long insertAnsweredInquiry(Member owner, LocalDateTime confirmedAt) {

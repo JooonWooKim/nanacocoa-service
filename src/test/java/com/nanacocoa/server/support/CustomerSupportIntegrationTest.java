@@ -6,6 +6,7 @@ import com.nanacocoa.server.common.userdetails.UserDetailsImpl;
 import com.nanacocoa.server.member.entity.Member;
 import com.nanacocoa.server.member.repository.MemberRepository;
 import com.nanacocoa.server.support.dto.reqeust.SupportRequests;
+import com.nanacocoa.server.support.dto.response.SupportResponses.Receipt;
 import com.nanacocoa.server.support.repository.InquiryRepository;
 import com.nanacocoa.server.support.service.FaqCatalog;
 import com.nanacocoa.server.support.service.SupportService;
@@ -191,5 +192,99 @@ class CustomerSupportIntegrationTest {
                 .andExpect(jsonPath("$.data.status").value("ANSWERED")).andExpect(jsonPath("$.data.replyBody").value("확정 답변"))
                 .andExpect(jsonPath("$.data.repliedBy").doesNotExist());
         assertThat(service.adminList("ANSWERED","0",user(admin)).items()).anyMatch(row -> row.id().equals(open.id()));
+    }
+
+    @Test void followUpEndpointsPreserveOriginalAnswerAndEnforceOwnerStateAndCsrf() throws Exception {
+        var original = service.create(new SupportRequests.Create("문의", "첫 질문", null), key(), null, user(owner)).inquiry();
+        String id = original.id().toString();
+        String followUp = API + "/" + id + "/follow-up";
+        String answer = ADMIN + "/" + id + "/follow-up/reply";
+        var buyer = login(owner);
+        var other = login(stranger);
+        var operator = login(admin);
+        String questionKey = key();
+        String replyKey = key();
+        String question = "{\"body\":\" 추가 질문 \"}";
+        String response = "{\"body\":\"추가 답변\"}";
+
+        mvc.perform(post(followUp).with(csrf(mvc)).header("Idempotency-Key", questionKey)
+                .contentType("application/json").content(question)).andExpect(status().isUnauthorized());
+        mvc.perform(post(followUp).session(buyer).header("Idempotency-Key", questionKey)
+                .contentType("application/json").content(question)).andExpect(status().isForbidden());
+        for (String target : List.of(followUp, API + "/9223372036854775807/follow-up")) {
+            mvc.perform(post(target).session(other).with(csrf(mvc)).header("Idempotency-Key", questionKey)
+                    .contentType("application/json").content(question))
+                    .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("SUPPORT_02"));
+        }
+        mvc.perform(post(followUp).session(buyer).with(csrf(mvc)).header("Idempotency-Key", questionKey)
+                .contentType("application/json").content(question))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SUPPORT_06"));
+        service.reply(id, new SupportRequests.Reply("최초 답변"), null, user(admin));
+        mvc.perform(post(answer).session(operator).with(csrf(mvc)).header("Idempotency-Key", replyKey)
+                .contentType("application/json").content(response)).andExpect(status().isConflict());
+        mvc.perform(post(followUp).session(buyer).with(csrf(mvc)).header("Idempotency-Key", questionKey)
+                .header("X-Checkout-Account", stranger.checkoutAccount()).contentType("application/json").content(question))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SUPPORT_05"));
+        mvc.perform(post(followUp).session(buyer).with(csrf(mvc)).contentType("application/json").content(question))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(followUp).session(buyer).with(csrf(mvc)).header("Idempotency-Key", questionKey)
+                .contentType("application/json").content(question)).andExpect(status().isCreated())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.followUp.question").value("추가 질문"));
+        mvc.perform(get(ADMIN).session(operator).param("status", "FOLLOW_UP_PENDING"))
+                .andExpect(jsonPath("$.data.items[?(@.id == " + id + ")].followUpStatus").value("PENDING"));
+        mvc.perform(post(answer).session(buyer).with(csrf(mvc)).header("Idempotency-Key", replyKey)
+                .contentType("application/json").content(response)).andExpect(status().isForbidden());
+        mvc.perform(post(answer).session(operator).with(csrf(mvc)).header("Idempotency-Key", replyKey)
+                .contentType("application/json").content(response)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.followUp.reply").value("추가 답변"));
+        mvc.perform(post(followUp).session(buyer).with(csrf(mvc)).header("Idempotency-Key", questionKey)
+                .contentType("application/json").content(question)).andExpect(status().isOk());
+        mvc.perform(post(answer).session(operator).with(csrf(mvc)).header("Idempotency-Key", replyKey)
+                .contentType("application/json").content(response)).andExpect(status().isOk());
+        mvc.perform(get(ADMIN).session(operator).param("status", "FOLLOW_UP_PENDING"))
+                .andExpect(jsonPath("$.data.items[?(@.id == " + id + ")]").isEmpty());
+        mvc.perform(get(API + "/" + id).session(buyer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("ANSWERED"))
+                .andExpect(jsonPath("$.data.replyBody").value("최초 답변"))
+                .andExpect(jsonPath("$.data.followUp.reply").value("추가 답변"))
+                .andExpect(jsonPath("$.data.followUp.repliedBy").doesNotExist());
+    }
+
+    @Test void concurrentFollowUpWritesReplayOnceAndRolledBackReplyCanBeRetried() throws Exception {
+        String id = service.create(new SupportRequests.Create("문의", "본문", null), key(), null, user(owner))
+                .inquiry().id().toString();
+        service.reply(id, new SupportRequests.Reply("최초 답변"), null, user(admin));
+        String questionKey = key();
+        String replyKey = key();
+        var question = new SupportRequests.Reply("추가 질문");
+        var answer = new SupportRequests.Reply("추가 답변");
+        Callable<Receipt> ask = () -> service.askFollowUp(id, question, questionKey, null, user(owner));
+        Callable<Receipt> reply = () -> service.replyToFollowUp(id, answer, replyKey, null, user(admin));
+        var workers = Executors.newFixedThreadPool(2);
+        try {
+            var questions = workers.invokeAll(List.of(ask, ask), 15, TimeUnit.SECONDS);
+            assertThat(List.of(questions.get(0).get().replayed(), questions.get(1).get().replayed()))
+                    .containsExactlyInAnyOrder(true, false);
+            assertThatThrownBy(() -> service.askFollowUp(id, new SupportRequests.Reply("바뀐 질문"), questionKey, null, user(owner)))
+                    .isInstanceOfSatisfying(NanacocoaException.class, e -> assertThat(e.getErrorCode()).isEqualTo(SUPPORT_FOLLOW_UP_CONFLICT));
+
+            transactions.executeWithoutResult(tx -> {
+                service.replyToFollowUp(id, answer, replyKey, null, user(admin));
+                inquiries.flush();
+                tx.setRollbackOnly();
+            });
+            assertThat(service.ownDetail(id, user(owner)).followUp().reply()).isNull();
+            var replies = workers.invokeAll(List.of(reply, reply), 15, TimeUnit.SECONDS);
+            assertThat(List.of(replies.get(0).get().replayed(), replies.get(1).get().replayed()))
+                    .containsExactlyInAnyOrder(true, false);
+            assertThatThrownBy(() -> service.replyToFollowUp(id, answer, key(), null, user(admin)))
+                    .isInstanceOfSatisfying(NanacocoaException.class, e -> assertThat(e.getErrorCode()).isEqualTo(SUPPORT_FOLLOW_UP_CONFLICT));
+            var detail = service.ownDetail(id, user(owner));
+            assertThat(detail.followUp().reply()).isEqualTo("추가 답변");
+            assertThat(detail.followUp().repliedAt()).isEqualTo(replies.get(0).get().inquiry().followUp().repliedAt());
+        } finally {
+            workers.shutdownNow();
+        }
     }
 }

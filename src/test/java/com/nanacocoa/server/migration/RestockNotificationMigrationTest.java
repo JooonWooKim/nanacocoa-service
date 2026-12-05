@@ -27,7 +27,7 @@ class RestockNotificationMigrationTest {
                        (2,null,null,1,1,'SUPPORT_ANSWERED',current_timestamp,'PUBLISHED',1,1,current_timestamp)
                 """);
         }
-        var flyway = Flyway.configure().dataSource(url, user, "").locations("classpath:db/migration").load();
+        var flyway = Flyway.configure().dataSource(url, user, "").locations("classpath:db/migration").target("18").load();
         assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
         flyway.validate();
         try (var connection = DriverManager.getConnection(url, user, ""); var sql = connection.createStatement()) {

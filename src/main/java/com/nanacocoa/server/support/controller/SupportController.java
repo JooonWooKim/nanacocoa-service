@@ -46,4 +46,15 @@ public class SupportController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(new SuccessMessage<>("문의 조회 성공", support.ownDetail(id, user)));
     }
+
+    @PostMapping("/inquiries/{id}/follow-up")
+    public ResponseEntity<SuccessMessage<Detail>> askFollowUp(@PathVariable String id,
+            @RequestBody SupportRequests.Reply input,
+            @RequestHeader(value = "Idempotency-Key", required = false) String key,
+            @RequestHeader(value = "X-Checkout-Account", required = false) String account,
+            @AuthenticationPrincipal UserDetailsImpl user) {
+        Receipt result = support.askFollowUp(id, input, key, account, user);
+        return ResponseEntity.status(result.replayed() ? 200 : 201).cacheControl(CacheControl.noStore())
+                .body(new SuccessMessage<>("추가 질문 접수 성공", result.inquiry()));
+    }
 }

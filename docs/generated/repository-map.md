@@ -22,8 +22,8 @@
 | `support` | 8 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
 
 - 주요 Java 파일: 204
-- 테스트 Java 파일: 48
-- Flyway 마이그레이션: 18
+- 테스트 Java 파일: 49
+- Flyway 마이그레이션: 19
 - 정적 자원·페이지: 53
 
 ## 주요 패키지 디렉터리
@@ -145,6 +145,7 @@ src/test/java/com/nanacocoa/server/migration/OrderNotificationMigrationTest.java
 src/test/java/com/nanacocoa/server/migration/ProductDiscoveryMigrationTest.java
 src/test/java/com/nanacocoa/server/migration/RecoveryMigrationTest.java
 src/test/java/com/nanacocoa/server/migration/RestockNotificationMigrationTest.java
+src/test/java/com/nanacocoa/server/migration/SupportFollowUpMigrationTest.java
 src/test/java/com/nanacocoa/server/migration/SupportReplyNotificationMigrationTest.java
 src/test/java/com/nanacocoa/server/notification/OrderNotificationIntegrationTest.java
 src/test/java/com/nanacocoa/server/notification/RestockNotificationIntegrationTest.java

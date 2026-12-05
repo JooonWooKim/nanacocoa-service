@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 @Getter
 @NoArgsConstructor(access = lombok.AccessLevel.PROTECTED)
 public class OrderNotification {
-    public enum Type { PAYMENT_COMPLETED, SHIPPED, REFUND_COMPLETED, SUPPORT_ANSWERED, PRODUCT_RESTOCKED }
+    public enum Type { PAYMENT_COMPLETED, SHIPPED, REFUND_COMPLETED, SUPPORT_ANSWERED, SUPPORT_FOLLOW_UP, PRODUCT_RESTOCKED }
     public enum Status { PENDING, PUBLISHED, FAILED }
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -41,8 +41,8 @@ public class OrderNotification {
         this.status = Status.PENDING;
     }
 
-    public static OrderNotification supportReply(Long inquiryId, Long memberId, LocalDateTime confirmedAt) {
-        var notification = new OrderNotification(null, memberId, null, Type.SUPPORT_ANSWERED, confirmedAt);
+    public static OrderNotification supportReply(Long inquiryId, Long memberId, Type type, LocalDateTime confirmedAt) {
+        var notification = new OrderNotification(null, memberId, null, type, confirmedAt);
         notification.inquiryId = inquiryId;
         return notification;
     }
