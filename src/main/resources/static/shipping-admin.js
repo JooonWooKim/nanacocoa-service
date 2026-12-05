@@ -26,6 +26,7 @@ const shippingPaymentLabels = {
 
 let shippingPage = 0;
 let currentShippingOrder;
+let shippingDetailOpener;
 let shippingFilters = new URLSearchParams(new FormData(shippingSearch));
 let pendingShippingView;
 let pendingShippingSave;
@@ -66,6 +67,8 @@ function shippingSummaryFields(order) {
 
 function showShippingError(status) {
   if (status === 401 || status === 403) {
+    clearShippingCsv();
+    pendingShippingView?.abort();
     shippingContent.replaceChildren();
     shippingDetailContent.replaceChildren();
     shippingDetailTitle.textContent = "배송 상세";
@@ -126,6 +129,12 @@ async function loadShippingView({ orderId, page = shippingPage, restoreOrderFocu
   }
 }
 
+function openShippingOrder(orderId, opener) {
+  shippingDetailOpener = opener;
+  void loadShippingView({ orderId });
+  shippingDialog.showModal();
+}
+
 function shippingBadge(parent, text, tone) {
   const badge = shippingElement(parent, "span", text ?? "정보 없음");
   badge.className = `badge bg-${tone}-lt`;
@@ -147,10 +156,7 @@ function renderShippingList(data) {
   const shippingTones = { PREPARING: "blue", ON_HOLD: "orange", SHIPPED: "azure", DELIVERED: "green", CANCELED: "red" };
   for (const order of data.orders) {
     const row = body.insertRow();
-    const button = shippingButton(row.insertCell(), order.orderId, () => {
-      void loadShippingView({ orderId: order.orderId });
-      shippingDialog.showModal();
-    });
+    const button = shippingButton(row.insertCell(), order.orderId, () => openShippingOrder(order.orderId, button));
     button.className = "btn btn-link p-0 fw-semibold";
     button.setAttribute("aria-haspopup", "dialog");
     shippingRowButtons.set(order.orderId, button);
@@ -344,7 +350,9 @@ shippingDialog.addEventListener("cancel", (event) => {
 shippingDialog.addEventListener("close", () => {
   if (!currentShippingOrder || shippingDialog.open) return;
   const orderId = currentShippingOrder;
+  const opener = shippingDetailOpener;
   currentShippingOrder = undefined;
+  shippingDetailOpener = undefined;
   pendingShippingView?.abort();
   shippingDetailContent.replaceChildren();
   shippingListFeedback.append(shippingFeedback);
@@ -354,12 +362,17 @@ shippingDialog.addEventListener("close", () => {
   if (shippingListNeedsRefresh) {
     shippingListNeedsRefresh = false;
     void loadShippingView({ restoreOrderFocus: orderId });
+  } else if (opener?.isConnected) {
+    opener.focus();
   } else {
     focusShippingOrder(orderId);
   }
 });
 shippingRetry.addEventListener("click", () => loadShippingView({ orderId: currentShippingOrder }));
+const clearShippingCsv = initShippingCsv(openShippingOrder, showShippingError);
 window.addEventListener("pagehide", () => {
+  clearShippingCsv();
+  shippingDetailOpener = undefined;
   pendingShippingView?.abort();
   pendingShippingSave = undefined;
   currentShippingOrder = undefined;

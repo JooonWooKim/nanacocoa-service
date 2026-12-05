@@ -8,8 +8,10 @@ import com.nanacocoa.server.member.entity.Member;
 import com.nanacocoa.server.member.repository.MemberRepository;
 import com.nanacocoa.server.order.config.ShippingCarriers;
 import com.nanacocoa.server.order.dto.reqeust.ShippingChangeRequest;
+import com.nanacocoa.server.order.dto.reqeust.ShippingCsvCheckRequest;
 import com.nanacocoa.server.order.dto.response.OrderItemResponse;
 import com.nanacocoa.server.order.dto.response.ShippingResponse;
+import com.nanacocoa.server.order.dto.response.ShippingResponse.CsvStatus;
 import com.nanacocoa.server.order.entity.Order;
 import com.nanacocoa.server.order.entity.OrderStatus;
 import com.nanacocoa.server.order.entity.Shipment;
@@ -33,6 +35,8 @@ import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static com.nanacocoa.server.common.exception.ErrorCode.AUTHENTICATION_REQUIRED;
 import static com.nanacocoa.server.common.exception.ErrorCode.IDEMPOTENCY_KEY_REUSED;
@@ -74,6 +78,47 @@ public class ShippingService {
         requireAdmin(user);
         Order order = orders.findByOrderId(orderNumber).orElseThrow(() -> new NanacocoaException(NOT_FOUND_ORDER));
         return detail(order, findShipment(order));
+    }
+
+    @Transactional(readOnly = true)
+    public ShippingResponse.CsvCheck checkCsv(ShippingCsvCheckRequest request, UserDetailsImpl user) {
+        requireAdmin(user);
+        var rows = request.rows();
+        if (rows.stream().map(ShippingCsvCheckRequest.Row::rowNumber).distinct().count() != rows.size()) {
+            throw new NanacocoaException(INVALID_REQUEST);
+        }
+        var byOrder = rows.stream().map(ShippingCsvCheckRequest.Row::orderId).filter(this::validOrderNumber)
+                .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+        Map<String, ShippingSummary> summaries = byOrder.isEmpty() ? Map.of()
+                : orders.findShippingSummaries(List.copyOf(byOrder.keySet())).stream()
+                    .collect(Collectors.toMap(ShippingSummary::getOrderId, Function.identity()));
+        var results = rows.stream().map(row -> {
+            String orderId = row.orderId();
+            ShippingSummary summary = validOrderNumber(orderId) ? summaries.get(orderId) : null;
+            CsvStatus status = csvStatus(row, byOrder, summary);
+            return new ShippingResponse.CsvRow(row.rowNumber(), summary == null ? null : summary.getOrderId(), status);
+        }).toList();
+        long passed = results.stream().filter(row -> row.status() == CsvStatus.PASSED).count();
+        return new ShippingResponse.CsvCheck(results, passed, results.size() - passed);
+    }
+
+    private CsvStatus csvStatus(ShippingCsvCheckRequest.Row row, Map<String, Long> byOrder, ShippingSummary summary) {
+        if (validOrderNumber(row.orderId()) && byOrder.get(row.orderId()) > 1) return CsvStatus.DUPLICATE_ORDER;
+        if (!validOrderNumber(row.orderId()) || row.carrierCode() == null || row.carrierCode().isBlank()
+                || row.trackingNumber() == null || row.trackingNumber().isBlank()) return CsvStatus.INVALID_FIELDS;
+        CsvStatus issue = trackingIssue(row.carrierCode(), row.trackingNumber());
+        if (issue != null) return issue;
+        if (summary == null) return CsvStatus.ORDER_NOT_FOUND;
+        return switch (ShippingStatus.valueOf(summary.getShippingStatus())) {
+            case PREPARING -> CsvStatus.PASSED;
+            case ON_HOLD -> CsvStatus.ON_HOLD;
+            case SHIPPED, DELIVERED -> CsvStatus.ALREADY_SHIPPED;
+            default -> CsvStatus.NOT_READY;
+        };
+    }
+
+    private boolean validOrderNumber(String orderNumber) {
+        return orderNumber != null && !orderNumber.isBlank() && orderNumber.length() <= 64;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -193,9 +238,7 @@ public class ShippingService {
     private void validateChange(ShippingChangeRequest request, LocalDateTime now) {
         switch (request.action()) {
             case SHIP, CORRECT_TRACKING, IMPORT_SHIPPED, IMPORT_DELIVERED -> {
-                String code = request.carrierCode();
-                var carrier = code == null ? null : carrierConfig.getCarriers().get(code);
-                if (carrier == null || request.trackingNumber() == null || !carrier.accepts(request.trackingNumber())) {
+                if (trackingIssue(request.carrierCode(), request.trackingNumber()) != null) {
                     throw new NanacocoaException(INVALID_REQUEST);
                 }
             }
@@ -213,6 +256,12 @@ public class ShippingService {
                 || (delivered != null && (delivered.isBefore(shipped) || delivered.isAfter(now)))) {
             throw new NanacocoaException(INVALID_REQUEST);
         }
+    }
+
+    private CsvStatus trackingIssue(String carrierCode, String trackingNumber) {
+        var carrier = carrierCode == null ? null : carrierConfig.getCarriers().get(carrierCode);
+        if (carrier == null) return CsvStatus.UNKNOWN_CARRIER;
+        return trackingNumber != null && carrier.accepts(trackingNumber) ? null : CsvStatus.INVALID_TRACKING;
     }
 
     private ShippingSummary summary(Order order) {
