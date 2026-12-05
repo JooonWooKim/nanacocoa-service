@@ -13,7 +13,12 @@
   <p role="status" data-support-status>운영자 권한을 확인 중입니다.</p>
   <a href="login.html?return=support-admin" data-support-login hidden>운영자 로그인</a>
   <section data-support-private hidden>
-    <label>답변 상태 <select data-support-filter><option value="PENDING">답변 대기</option><option value="ANSWERED">답변 완료</option><option value="">전체</option></select></label>
+    <label>답변 상태 <select data-support-filter>
+      <option value="PENDING">답변 대기</option>
+      <option value="FOLLOW_UP_PENDING">추가 답변 대기</option>
+      <option value="ANSWERED">최초 답변 완료</option>
+      <option value="">전체</option>
+    </select></label>
     <ul data-support-list></ul>
     <button type="button" data-support-prev>이전</button>
     <button type="button" data-support-next>다음</button>
@@ -22,6 +27,11 @@
       <h2>답변 등록</h2>
       <label>답변 <textarea name="body" required maxlength="2000" rows="5"></textarea></label>
       <button type="submit">답변 확정</button>
+    </form>
+    <form class="inventory-card" data-support-follow-up-reply hidden>
+      <h2>추가 답변 등록</h2>
+      <label>추가 답변 <textarea name="body" required maxlength="2000" rows="5"></textarea></label>
+      <button type="submit">추가 답변 확정</button>
     </form>
     <button type="button" data-support-refresh>다시 조회</button>
   </section>

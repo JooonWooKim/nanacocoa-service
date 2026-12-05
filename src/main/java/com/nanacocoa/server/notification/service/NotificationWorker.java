@@ -65,7 +65,7 @@ public class NotificationWorker {
                 try {
                     publisher.discoverReply(event);
                 } catch (DataIntegrityViolationException failure) {
-                    if (!notifications.existsByInquiryId(event.getInquiryId())) {
+                    if (!notifications.existsByInquiryIdAndEventType(event.getInquiryId(), Type.valueOf(event.getEventType()))) {
                         log.warn("Support notification discovery deferred");
                     }
                 } catch (RuntimeException failure) {

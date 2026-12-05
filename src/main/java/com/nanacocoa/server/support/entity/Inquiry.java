@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = lombok.AccessLevel.PROTECTED)
 public class Inquiry {
     public enum Status { PENDING, ANSWERED }
+    public enum FollowUpStatus { PENDING, ANSWERED }
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -26,6 +27,13 @@ public class Inquiry {
     private Long repliedBy;
     private LocalDateTime repliedAt;
     private LocalDateTime notificationConfirmedAt;
+    @Column(length = 2000) private String followUpQuestion;
+    @Column(length = 36) private String followUpQuestionKey;
+    private LocalDateTime followUpQuestionAt;
+    @Column(length = 2000) private String followUpReply;
+    @Column(length = 36) private String followUpReplyKey;
+    private Long followUpRepliedBy;
+    private LocalDateTime followUpRepliedAt;
 
     public Inquiry(Long memberId, Long orderRecordId, String requestKey, String title, String body, LocalDateTime now) {
         this.memberId = memberId;
@@ -43,5 +51,23 @@ public class Inquiry {
         repliedAt = now;
         notificationConfirmedAt = now;
         status = Status.ANSWERED;
+    }
+
+    public FollowUpStatus followUpStatus() {
+        if (followUpQuestionAt == null) return null;
+        return followUpRepliedAt == null ? FollowUpStatus.PENDING : FollowUpStatus.ANSWERED;
+    }
+
+    public void addFollowUpQuestion(String body, String key, LocalDateTime now) {
+        followUpQuestion = body;
+        followUpQuestionKey = key;
+        followUpQuestionAt = now;
+    }
+
+    public void answerFollowUp(String body, String key, Long operator, LocalDateTime now) {
+        followUpReply = body;
+        followUpReplyKey = key;
+        followUpRepliedBy = operator;
+        followUpRepliedAt = now;
     }
 }

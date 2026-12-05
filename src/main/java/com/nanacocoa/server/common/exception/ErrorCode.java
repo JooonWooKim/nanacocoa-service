@@ -43,6 +43,7 @@ public enum ErrorCode {
 	SUPPORT_REQUEST_CONFLICT(HttpStatus.CONFLICT, "SUPPORT_03", "같은 요청 키로 다른 문의를 제출할 수 없습니다."),
 	SUPPORT_REPLY_CONFLICT(HttpStatus.CONFLICT, "SUPPORT_04", "이미 답변이 등록됐습니다. 문의를 다시 확인해주세요."),
 	SUPPORT_ACCOUNT_CHANGED(HttpStatus.CONFLICT, "SUPPORT_05", "로그인한 계정이 변경됐습니다."),
+	SUPPORT_FOLLOW_UP_CONFLICT(HttpStatus.CONFLICT, "SUPPORT_06", "현재 상태에서는 추가 질문이나 답변을 등록할 수 없습니다. 문의를 다시 확인해주세요."),
 	CATEGORY_UNAVAILABLE(HttpStatus.NOT_FOUND, "PRODUCTS_08", "카테고리를 이용할 수 없습니다."),
 	CATEGORY_NAME_CONFLICT(HttpStatus.CONFLICT, "PRODUCTS_09", "이미 등록된 카테고리 이름입니다."),
 	ALREADY_EXIST_PRODUCTS(HttpStatus.CONFLICT, "PRODUCTS_01", "이미 등록된 상품입니다."),

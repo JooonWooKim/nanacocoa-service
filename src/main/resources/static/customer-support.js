@@ -122,6 +122,8 @@
   const next = page.querySelector("[data-support-next]");
   const create = page.querySelector("[data-support-create]");
   const reply = page.querySelector("[data-support-reply]");
+  const followUp = page.querySelector("[data-support-follow-up]");
+  const followUpReply = page.querySelector("[data-support-follow-up-reply]");
   const filter = page.querySelector("[data-support-filter]");
   const refresh = page.querySelector("[data-support-refresh]");
   const linkedInquiryId = admin ? null : supportInquiryId(new URLSearchParams(window.location.search).get("inquiryId"));
@@ -130,7 +132,7 @@
   let orderPage = 0;
   let selectedId = null;
   let account = null;
-  let submission = null;
+  const submissions = new Map();
   let active;
   let busy = false;
 
@@ -144,7 +146,13 @@
     selectedId = null;
     detail.replaceChildren();
     detail.hidden = true;
-    if (reply) { reply.reset(); reply.hidden = true; reply.querySelector('[type="submit"]').disabled = false; }
+    for (const form of [reply, followUp, followUpReply]) {
+      if (!form) continue;
+      form.reset();
+      form.hidden = true;
+      form.querySelector('[type="submit"]').disabled = false;
+      submissions.delete(form);
+    }
   }
 
   function clearPrivate() {
@@ -162,7 +170,8 @@
       create.querySelector('[type="submit"]').disabled = false;
       create.querySelector("[data-support-order-status]").textContent = "";
     }
-    account = submission = null;
+    account = null;
+    submissions.clear();
     pageNumber = orderPage = 0;
   }
 
@@ -196,8 +205,18 @@
     if (row.status === "ANSWERED") {
       detail.append(element("p", row.replyBody, "support-text"), element("p", "답변: " + row.repliedAt + " UTC"));
     }
+    const round = row.followUp;
+    if (round) {
+      detail.append(element("h3", "추가 질문"), element("p", round.question, "support-text"),
+        element("p", "접수: " + round.askedAt + " UTC"), element("h3", round.repliedAt ? "추가 답변" : "추가 답변 대기"));
+      if (round.repliedAt) {
+        detail.append(element("p", round.reply, "support-text"), element("p", "답변: " + round.repliedAt + " UTC"));
+      }
+    }
     detail.hidden = false;
-    if (reply) { reply.reset(); reply.hidden = row.status !== "PENDING"; }
+    if (reply) reply.hidden = row.status !== "PENDING";
+    if (followUp) followUp.hidden = row.status !== "ANSWERED" || Boolean(round);
+    if (followUpReply) followUpReply.hidden = !round || Boolean(round.repliedAt);
   }
 
   async function loadDetail(id) {
@@ -211,7 +230,7 @@
       if (signal.aborted) return;
       const row = await call(endpoint + "/" + id, {signal});
       if (signal.aborted) return;
-      if (linkedInquiryId) await assertAccount(signal);
+      await assertAccount(signal);
       if (signal.aborted) return;
       displayDetail(row);
       status.textContent = "";
@@ -232,7 +251,7 @@
       if (filter?.value) params.set("status", filter.value);
       const result = await call(endpoint + "?" + params, {signal});
       if (signal.aborted) return false;
-      if (linkedInquiryId) await assertAccount(signal);
+      await assertAccount(signal);
       if (signal.aborted) return false;
       pageNumber = result.page;
       list.replaceChildren(...result.items.map(row => {
@@ -240,7 +259,8 @@
         const button = element("button", row.title);
         button.type = "button";
         button.addEventListener("click", () => loadDetail(row.id));
-        const state = row.status === "ANSWERED" ? "답변 완료" : "답변 대기";
+        const state = {PENDING: "추가 답변 대기", ANSWERED: "추가 답변 완료"}[row.followUpStatus]
+          || (row.status === "ANSWERED" ? "답변 완료" : "답변 대기");
         item.append(button, element("span", " · " + state + " · " + row.createdAt + " UTC"));
         return item;
       }));
@@ -259,7 +279,7 @@
     }
   }
 
-  async function write(form, url, payload, key) {
+  async function write(form, url, payload, notice, key) {
     if (busy) return;
     const {signal} = begin();
     busy = true;
@@ -272,18 +292,33 @@
       if (key) headers["Idempotency-Key"] = key;
       const row = await call(url, {method: "POST", headers, body: JSON.stringify(payload), signal});
       if (signal.aborted) return;
-      submission = null;
+      await assertAccount(signal);
+      if (signal.aborted) return;
+      if (row.id !== selectedId) clearDetail();
+      submissions.delete(form);
       form.reset();
       displayDetail(row);
-      const notice = key ? "문의가 접수됐습니다." : "답변을 저장했습니다.";
       busy = button.disabled = false;
-      await loadList(0, true);
-      if (!panel.hidden) status.textContent = notice + (status.textContent && list.children.length === 0 ? " " + status.textContent : "");
+      const refreshed = loadList(0, true);
+      const refreshRequest = active;
+      await refreshed;
+      if (active === refreshRequest && !panel.hidden) {
+        status.textContent = notice + (status.textContent && list.children.length === 0 ? " " + status.textContent : "");
+      }
     } catch (error) {
       if (!signal.aborted) failure(error, "저장 결과를 확인하지 못했습니다. 내용을 확인한 뒤 다시 시도해주세요.");
     } finally {
       if (!signal.aborted) busy = button.disabled = false;
     }
+  }
+
+  function writeWithKey(form, url, payload, notice) {
+    if (busy) return;
+    const fingerprint = JSON.stringify([url, payload]);
+    const saved = submissions.get(form);
+    const key = saved?.fingerprint === fingerprint ? saved.key : randomUuid();
+    submissions.set(form, {fingerprint, key});
+    write(form, url, payload, notice, key);
   }
 
   if (create) {
@@ -315,15 +350,26 @@
       if (busy) return;
       const fields = create.elements;
       const payload = {title: fields.title.value.trim(), body: fields.body.value.trim(), orderId: fields.orderId.value || null};
-      const fingerprint = JSON.stringify(payload);
-      if (submission?.fingerprint !== fingerprint) submission = {fingerprint, key: randomUuid()};
-      write(create, endpoint, payload, submission.key);
+      writeWithKey(create, endpoint, payload, "문의가 접수됐습니다.");
     });
   }
   if (reply) {
     reply.addEventListener("submit", event => {
       event.preventDefault();
-      if (selectedId) write(reply, endpoint + "/" + selectedId + "/reply", {body: reply.elements.body.value.trim()});
+      if (selectedId && !reply.hidden) {
+        write(reply, endpoint + "/" + selectedId + "/reply", {body: reply.elements.body.value.trim()}, "답변을 저장했습니다.");
+      }
+    });
+  }
+  for (const [form, path, notice] of [
+    [followUp, "/follow-up", "추가 질문이 접수됐습니다."],
+    [followUpReply, "/follow-up/reply", "추가 답변을 저장했습니다."],
+  ]) {
+    form?.addEventListener("submit", event => {
+      event.preventDefault();
+      if (selectedId && !form.hidden) {
+        writeWithKey(form, endpoint + "/" + selectedId + path, {body: form.elements.body.value.trim()}, notice);
+      }
     });
   }
   filter?.addEventListener("change", () => loadList());

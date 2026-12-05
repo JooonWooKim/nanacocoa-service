@@ -29,9 +29,10 @@ public class NotificationPublisher {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void discoverReply(ReplyConfirmation event) {
-        if (!notifications.existsByInquiryId(event.getInquiryId())) {
+        Type type = Type.valueOf(event.getEventType());
+        if (!notifications.existsByInquiryIdAndEventType(event.getInquiryId(), type)) {
             notifications.saveAndFlush(OrderNotification.supportReply(event.getInquiryId(), event.getMemberId(),
-                    event.getConfirmedAt()));
+                    type, event.getConfirmedAt()));
         }
     }
 

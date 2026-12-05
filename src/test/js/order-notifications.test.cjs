@@ -45,6 +45,15 @@ test("문의 알림은 주문 없이 본인 문의 링크를 표시한다", asyn
   assert.ok(h.calls.every(({method}) => method === "GET"));
 });
 
+test("추가 답변 알림은 기존 문의 상세를 열며 자동으로 읽음 처리하지 않는다", async () => {
+  const h = harness(() => page({id: 8, type: "SUPPORT_FOLLOW_UP", inquiryId: "42", confirmedAt: row.confirmedAt}));
+  await tick();
+  const card = h.node("list").children[0];
+  assert.equal(card.children[0].textContent, "추가 질문에 답변이 등록되었습니다");
+  assert.equal(card.children.find(child => child.href).href, "support-inquiries.html?inquiryId=42");
+  assert.deepEqual(h.calls.map(({method}) => method), ["GET"]);
+});
+
 test("회원 알림은 주문 링크를 만들고 읽음 처리 후 새 미읽음 수를 조회한다", async () => {
   let read = false;
   const h = harness((path, options) => {

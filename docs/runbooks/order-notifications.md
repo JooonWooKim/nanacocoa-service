@@ -15,7 +15,9 @@
 | `notifications.initial-delay` | `30000` | 첫 실행 대기 시간(ms) |
 | `notifications.fixed-delay` | `30000` | 실행 완료 후 다음 실행까지의 대기 시간(ms) |
 
-활성화 전에 V18 마이그레이션이 적용됐는지 확인하고 기준 시각을 확정한다. 기준 시각이 없거나 유효하지 않으면 활성 설정으로 앱이 시작되지 않는다. 게시 작업을 일시 중단했다가 재개할 때는 기준 시각을 유지한다. 같은 기준에서 미처리 확정 기록을 다시 읽는다. V16 전에 확정된 거래와 V17 전에 확정된 문의 답변의 알림용 시각은 비어 있다. 문의 게시를 중단하는 동안에도 새 답변의 확정 기록은 남는다.
+활성화 전에 V19 마이그레이션이 적용됐는지 확인하고 기준 시각을 확정한다. 기준 시각이 없거나 유효하지 않으면 활성 설정으로 앱이 시작되지 않는다. 게시 작업을 일시 중단했다가 재개할 때는 기준 시각을 유지한다. 같은 기준에서 미처리 확정 기록을 다시 읽는다. V16 전에 확정된 거래와 V17 전에 확정된 문의 답변의 알림용 시각은 비어 있다. 문의 게시를 중단하는 동안에도 새 답변의 확정 기록은 남는다.
+
+최초 답변(`SUPPORT_ANSWERED`)과 추가 답변(`SUPPORT_FOLLOW_UP`)은 같은 문의로 연결되며, 유형마다 개별 읽음 상태와 재처리 이력을 유지한다. 추가 답변 게시에는 기존 문의 알림 플래그와 시작 시각이 적용된다. V19 도입 시 모든 알림 소비자를 추가 유형을 해석하는 버전으로 교체한 뒤 문의 알림을 게시한다. 이전 버전으로 되돌릴 때는 [배포 후보 롤백 리허설](../product-specs/release-rollback-prd.md)의 앱·DB 호환성 확인 절차를 따른다.
 
 게시가 3회 실패하면 **실패** 상태로 남는다. 복구 후 실패 목록의 **재시도 요청**으로 해당 알림을 대기 상태로 돌린다. 작업자가 다음 주기에 처리하며 누적 시도 횟수와 마지막 실패 코드는 보존한다. 거래 상태 확인은 주문 상세와 기존 결제 운영 화면을 사용한다. 작업 로그에는 비식별 오류와 내부 알림 ID만 남긴다.
 
@@ -28,6 +30,7 @@
 
 - 문의 집중 검증에는 `--tests '*SupportReplyNotification*'`을 추가한다. V16→V17의 격리 MySQL 이행에는 빈 별도 DB의 `SUPPORT_NOTIFY_MIGRATION_DB_URL`을 사용한다.
 - 합성 런타임의 JSON 설정에서 `notifications.support.enabled=true`와 `notifications.support.starts-at`도 지정한 뒤 `python3 -B src/test/python/support_reply_notification_e2e_http.py`를 실행한다. Chrome에서 **내 문의에서 확인**과 로그인 복귀를 확인한다.
+- 추가 대화 검증에는 `--tests '*CustomerSupport*Test' --tests '*SupportFollowUpMigrationTest'`을 추가한다. V18→V19 이행은 빈 격리 MySQL의 `SUPPORT_FOLLOW_UP_MIGRATION_DB_URL`로 검증한다. [추가 질문과 답변 PRD](../product-specs/support-follow-up-prd.md)의 인수 기준을 확인한다.
 
 [주문 상태 알림 PRD](../product-specs/order-notification-prd.md) · [1:1 문의 답변 알림 PRD](../product-specs/support-reply-notification-prd.md)
 

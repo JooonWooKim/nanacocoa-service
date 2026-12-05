@@ -48,21 +48,31 @@ public interface OrderNotificationRepository extends JpaRepository<OrderNotifica
     interface ReplyConfirmation {
         Long getInquiryId();
         Long getMemberId();
+        String getEventType();
         LocalDateTime getConfirmedAt();
     }
 
     @Query(value = """
-        SELECT i.id AS inquiryId, i.member_id AS memberId, i.notification_confirmed_at AS confirmedAt
-        FROM support_inquiries i
-        WHERE i.status = 'ANSWERED' AND i.notification_confirmed_at >= :cutoff
-          AND NOT EXISTS (SELECT 1 FROM order_notifications n WHERE n.inquiry_id = i.id)
-        ORDER BY i.notification_confirmed_at, i.id
+        SELECT e.inquiry_id AS inquiryId, e.member_id AS memberId, e.event_type AS eventType,
+               e.confirmed_at AS confirmedAt
+        FROM (
+            SELECT i.id AS inquiry_id, i.member_id, 'SUPPORT_ANSWERED' AS event_type,
+                   i.notification_confirmed_at AS confirmed_at
+              FROM support_inquiries i WHERE i.status = 'ANSWERED' AND i.notification_confirmed_at >= :cutoff
+            UNION ALL
+            SELECT i.id, i.member_id, 'SUPPORT_FOLLOW_UP', i.follow_up_replied_at
+              FROM support_inquiries i WHERE i.follow_up_replied_at >= :cutoff
+        ) e
+        WHERE NOT EXISTS (
+            SELECT 1 FROM order_notifications n WHERE n.inquiry_id = e.inquiry_id AND n.event_type = e.event_type
+        )
+        ORDER BY e.confirmed_at, e.inquiry_id, e.event_type
         LIMIT 100
         """, nativeQuery = true)
     List<ReplyConfirmation> undiscoveredReplies(@Param("cutoff") LocalDateTime cutoff);
 
     boolean existsByOrderIdAndEventType(Long orderId, Type eventType);
-    boolean existsByInquiryId(Long inquiryId);
+    boolean existsByInquiryIdAndEventType(Long inquiryId, Type eventType);
 
     @Query("""
         select n.id from OrderNotification n

@@ -32,7 +32,7 @@ API를 제공합니다. MySQL은 영구 데이터의 기준 저장소이고, Red
 | `order` | 서버 가격 기반 주문과 배송 정보 | `OrderController` / `OrderService` | `OrderRepository` |
 | `payment` | 승인, 취소, 멱등성, 락, 복구 | `PaymentController` / `PaymentFacade` | 결제 Repository |
 | `policy` | 승인 정책 게시·원문 보존·가입 동의 | `PolicyController` / `PolicyService` | 파일 스냅샷·동의 Repository |
-| `support` | 공개 FAQ, 회원 문의·답변·선택 주문, 운영자 응답 | `SupportController` / `SupportOperationsController` → `SupportService` | 검토형 FAQ 파일·`InquiryRepository` |
+| `support` | 공개 FAQ, 회원 문의·선택 주문, 운영자 답변과 추가 대화 | `SupportController` / `SupportOperationsController` → `SupportService` | 검토형 FAQ 파일·`InquiryRepository` |
 | `notification` | 결제·출고·환불·문의 답변·재입고 알림, 회원 읽음, 운영자 재시도 | `NotificationController` → `NotificationService`, `NotificationWorker` → `NotificationPublisher` | `OrderNotificationRepository` |
 | `common` | 응답, 예외, 보안, 세션, 사용자 상세, 요청 추적 | 공통 프레임워크 어댑터 | 회원 조회는 기록된 예외 |
 
@@ -97,9 +97,9 @@ DB 세대를 검증한다. 복구 트랜잭션이 비밀번호·토큰 소비·�
   `REQUIRES_NEW` 영속성 상태 전이를 분리합니다.
 - `PaymentFacade`는 인증, 락, 제공자 호출, 보상, 응답 매핑을 조정합니다.
 - 낙관적 버전과 멱등성 컬럼이 주문·결제 상태를 보호합니다.
-- 결제·출고·환불·문의 답변은 각 확정 트랜잭션에 UTC 시각을 남깁니다.
+- 결제·출고·환불·최초 문의 답변·추가 답변은 각 확정 트랜잭션에 UTC 시각을 남깁니다.
   알림 작업은 각 활성화 조건에 따라 커밋된 기록을 읽고 별도 트랜잭션에서
-  게시합니다. 주문·알림 유형과 문의의 유일 제약 및 알림 행 잠금으로 중복
+  게시합니다. 주문별 또는 문의별 이벤트 유형의 유일 제약 및 알림 행 잠금으로 중복
   게시를 막습니다.
 - 재입고 신청과 게시 작업은 상품 → 신청 → 알림 순서로 잠급니다. 확정
   이벤트와 상품의 현재 판매 가능 구간을 비교하며, 예약 해제는 새 구간을

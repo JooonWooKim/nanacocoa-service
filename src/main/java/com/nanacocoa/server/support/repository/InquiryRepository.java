@@ -16,6 +16,13 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
     @Query("select i from Inquiry i")
     Slice<Inquiry> findAllInquiries(Pageable page);
 
+    @Query("select i from Inquiry i where i.followUpQuestionAt is not null and i.followUpRepliedAt is null")
+    Slice<Inquiry> findPendingFollowUps(Pageable page);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from Inquiry i where i.id = :id and i.memberId = :memberId")
+    Optional<Inquiry> findOwnedForUpdate(@Param("id") Long id, @Param("memberId") Long memberId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select i from Inquiry i where i.id = :id")
     Optional<Inquiry> findForUpdate(@Param("id") Long id);
