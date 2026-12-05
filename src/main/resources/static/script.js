@@ -190,6 +190,7 @@ function setupKakaoAddressSearch({
     try {
       new Postcode({
         oncomplete(data) {
+          if (shouldKeepDisabled()) return;
           const postalCode = normalizeAddressPart(data.zonecode);
           const selectedAddress = data.userSelectedType === "R" ? data.roadAddress : data.jibunAddress;
           const basicAddress = normalizeAddressPart(selectedAddress || data.address);
@@ -1636,6 +1637,47 @@ function clearCheckoutCallbackQuery(productId) {
   window.history.replaceState({}, "", cleanUrl);
 }
 
+function setupCheckoutAgreements(form, page) {
+  const all = form.querySelector("[data-checkout-consent-all]");
+  const required = Array.from(form.querySelectorAll("[data-checkout-required-consent]"));
+  const purchase = form.querySelector("[data-checkout-purchase-consent]");
+
+  function sync() {
+    const checked = required.filter((input) => input.checked).length;
+    all.checked = checked === required.length;
+    all.indeterminate = checked > 0 && !all.checked;
+  }
+
+  required.forEach((input) => {
+    input.checked = false;
+    input.addEventListener("change", sync);
+  });
+  sync();
+  all.addEventListener("change", () => {
+    required.forEach((input) => { input.checked = all.checked; });
+    sync();
+  });
+
+  form.querySelectorAll("[data-checkout-terms-open]").forEach((button) => {
+    const dialog = page.querySelector(`#${button.getAttribute("aria-controls")}`);
+    button.addEventListener("click", () => dialog.showModal());
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener("close", () => button.focus());
+  });
+
+  return () => {
+    purchase.checked = false;
+    sync();
+  };
+}
+
+function setCheckoutProductImage(image, product) {
+  image.addEventListener("error", () => { image.src = defaultProductImage; }, { once: true });
+  image.src = getProductImageUrl(product);
+}
+
 async function initCheckoutPage() {
   const page = document.querySelector("[data-checkout-page]");
 
@@ -1647,9 +1689,8 @@ async function initCheckoutPage() {
   const guard = page.querySelector("[data-checkout-guard]");
   const messageBox = page.querySelector("[data-checkout-message]");
   const submitButton = page.querySelector("[data-order-submit]");
-  const paymentMethodToggle = page.querySelector("[data-payment-method-toggle]");
-  const paymentMethodPanel = page.querySelector("[data-payment-method-panel]");
-  const paymentTermsInput = page.querySelector("[data-payment-terms]");
+  const buyerName = form?.querySelector("[data-checkout-buyer-name]");
+  const buyerEmail = form?.querySelector("[data-checkout-buyer-email]");
   const recipientNameInput = form?.querySelector('[name="recipientName"]');
   const phoneNumberInput = form?.querySelector('[name="phoneNumber"]');
   const postalCodeInput = form?.querySelector("[data-address-postal-code]");
@@ -1667,6 +1708,7 @@ async function initCheckoutPage() {
   const productName = form?.querySelector("[data-checkout-product-name]");
   const unitPrice = form?.querySelector("[data-checkout-unit-price]");
   const lineTotal = form?.querySelector("[data-checkout-line-total]");
+  const subtotal = form?.querySelector("[data-checkout-subtotal]");
   const orderTotal = form?.querySelector("[data-checkout-total]");
   const resultPanel = page.querySelector("[data-checkout-result]");
   const resultEyebrow = resultPanel?.querySelector("[data-payment-result-eyebrow]");
@@ -1680,13 +1722,12 @@ async function initCheckoutPage() {
   const startNewOrderButton = resultPanel?.querySelector("[data-order-start-new]");
   const paymentReturnLink = resultPanel?.querySelector("[data-payment-return]");
 
-  if (!form || !guard || !messageBox || !submitButton || !paymentMethodToggle
-      || !paymentMethodPanel || !paymentTermsInput || !recipientNameInput
+  if (!form || !guard || !messageBox || !submitButton || !buyerName || !buyerEmail || !recipientNameInput
       || !phoneNumberInput || !postalCodeInput || !shippingAddressInput
       || !shippingAddressDetailInput || !addressSearchButton || !addressSearchStatus
       || !customerRequestInput || !customerRequestPreset || !customerRequestCustom
       || !quantityInput || !quantityDecrease || !quantityIncrease || !productImage
-      || !productName || !unitPrice || !lineTotal || !orderTotal || !resultPanel
+      || !productName || !unitPrice || !lineTotal || !subtotal || !orderTotal || !resultPanel
       || !resultEyebrow || !resultTitle || !resultMessage || !resultOrderId
       || !resultTotal || !statusCheckButton || !paymentRetryButton || !startNewOrderButton || !paymentReturnLink) {
     renderCheckoutGuard(guard, "주문 페이지를 표시하지 못했습니다. 잠시 후 다시 시도해 주세요.");
@@ -1713,17 +1754,6 @@ async function initCheckoutPage() {
     renderCheckoutGuard(guard, "주문할 상품 정보가 없습니다.", "products.html", "상품 목록으로 이동");
     return;
   }
-
-  function setPaymentPanelExpanded(expanded) {
-    paymentMethodToggle.setAttribute("aria-expanded", String(expanded));
-    paymentMethodPanel.hidden = !expanded;
-  }
-
-  paymentMethodToggle.addEventListener("click", () => {
-    setPaymentPanelExpanded(paymentMethodToggle.getAttribute("aria-expanded") !== "true");
-  });
-
-  paymentTermsInput.addEventListener("change", () => paymentTermsInput.setCustomValidity(""));
 
   function renderPaymentResult({
     eyebrow,
@@ -2022,6 +2052,7 @@ async function initCheckoutPage() {
   }
   const submissionStorageKey = `${checkoutSubmissionPrefix}.${session.checkoutAccount}.${cartSelectionId ? `cart.${cartSelectionId}` : productId}`;
   let submissionKey;
+  let invalidateCheckout;
   try {
     submissionKey = readCheckoutSessionValue(submissionStorageKey);
   } catch (error) {
@@ -2059,6 +2090,7 @@ async function initCheckoutPage() {
 
   function showSubmissionLookupError(error) {
     const accountChanged = error.code === "ORDER_06";
+    if (error.requiresLogin || accountChanged) invalidateCheckout?.(error.message);
     renderPaymentResult({
       eyebrow: "주문 확인",
       title: "주문 접수 결과를 확인하지 못했습니다.",
@@ -2184,23 +2216,67 @@ async function initCheckoutPage() {
       const latest = validateCartSelection(cartSelection,cart);
       cartPriceConfirmation = latest.some((row,index)=>row.unitPrice !== cartSelection.items[index].expectedUnitPrice);
       cartSelection.items=latest.map(row=>({itemId:row.itemId,expectedVersion:row.version,productId:row.productId,quantity:row.selectedQuantity,expectedUnitPrice:row.unitPrice}));
-      writeCheckoutSessionValue(`nanacocoa.cart.selection.${cartSelectionId}`,JSON.stringify(cartSelection));
-      const single = productImage.closest(".checkout-product");single.hidden=true;
-      const summary=document.createElement("div");summary.className="cart-checkout-lines";
-      for(const row of latest){const line=document.createElement("p");line.textContent=`${row.name} · ${row.selectedQuantity}개 · ${formatPrice(row.unitPrice*row.selectedQuantity)}`;summary.append(line);}
+      const selectionStorageKey = `nanacocoa.cart.selection.${cartSelectionId}`;
+      if (!cartPriceConfirmation) writeCheckoutSessionValue(selectionStorageKey, JSON.stringify(cartSelection));
+      const single = productImage.closest(".checkout-product");
+      single.hidden = true;
+      const summary = document.createElement("div");
+      summary.className = "cart-checkout-lines";
+      for (const row of latest) {
+        const line = document.createElement("article");
+        line.className = "checkout-product";
+        const image = document.createElement("img");
+        setCheckoutProductImage(image, row);
+        image.alt = "";
+        const copy = document.createElement("div");
+        copy.className = "checkout-product-copy";
+        const name = document.createElement("strong");
+        name.textContent = row.name;
+        const quantity = document.createElement("span");
+        quantity.textContent = `${row.selectedQuantity}개`;
+        const amount = document.createElement("strong");
+        amount.className = "checkout-line-total";
+        amount.textContent = formatPrice(row.unitPrice * row.selectedQuantity);
+        copy.append(name, quantity);
+        line.append(image, copy, amount);
+        summary.append(line);
+      }
       single.after(summary);
-      if(cartPriceConfirmation) {
-        const notice=document.createElement("p");notice.textContent="상품 가격이 변경되었습니다. 최신 금액을 확인해 주세요.";
-        const confirm=document.createElement("button");confirm.type="button";confirm.textContent="변경 가격 확인";
-        confirm.onclick=()=>{cartPriceConfirmation=false;notice.textContent="변경된 금액을 확인했습니다. 결제하기를 눌러주세요.";confirm.remove();};
-        summary.append(notice,confirm);
+      if (cartPriceConfirmation) {
+        const priceReview = document.createElement("div");
+        priceReview.className = "checkout-cart-price";
+        const notice = document.createElement("p");
+        notice.setAttribute("role", "status");
+        notice.textContent = "상품 가격이 변경되었습니다. 최신 금액을 확인해 주세요.";
+        const confirm = document.createElement("button");
+        confirm.type = "button";
+        confirm.textContent = "변경 가격 확인";
+        confirm.onclick = () => {
+          try {
+            writeCheckoutSessionValue(selectionStorageKey, JSON.stringify(cartSelection));
+          } catch (error) {
+            setCheckoutMessage(messageBox, error.message);
+            return;
+          }
+          cartPriceConfirmation = false;
+          notice.textContent = "변경된 금액을 확인했습니다.";
+          setCheckoutMessage(messageBox, "");
+          confirm.remove();
+          form.querySelector("[data-checkout-consent-all]").focus();
+        };
+        priceReview.append(notice, confirm);
+        summary.append(priceReview);
       }
     } catch(error){renderCheckoutGuard(guard,error.message,"cart.html","장바구니에서 다시 선택");return;}
   }
   let submissionInProgress = false;
+  let checkoutInvalidated = false;
+  const clearPurchaseConsent = setupCheckoutAgreements(form, page);
 
+  buyerName.textContent = session.name || "";
+  buyerEmail.textContent = session.email || "";
   recipientNameInput.value = session.name || "";
-  productImage.src = getProductImageUrl(product);
+  setCheckoutProductImage(productImage, product);
   productImage.alt = `${product.name} 주문 상품 이미지`;
   productName.textContent = product.name;
   unitPrice.textContent = formatPrice(product.price);
@@ -2210,10 +2286,19 @@ async function initCheckoutPage() {
     return Number.isSafeInteger(quantity) && quantity > 0 ? quantity : 1;
   }
 
+  let displayedQuantity;
+  let displayedTotal;
   function renderOrderTotal() {
-    const total = cartSelection ? cartSelection.items.reduce((sum,i)=>sum+i.expectedUnitPrice*i.quantity,0) : Number(product.price) * readQuantity();
+    const quantity = readQuantity();
+    const total = cartSelection
+      ? cartSelection.items.reduce((sum, item) => sum + item.expectedUnitPrice * item.quantity, 0)
+      : Number(product.price) * quantity;
+    if (displayedTotal !== total || (!cartSelection && displayedQuantity !== quantity)) clearPurchaseConsent();
+    displayedQuantity = quantity;
+    displayedTotal = total;
     const totalText = formatPrice(total);
     lineTotal.textContent = totalText;
+    subtotal.textContent = totalText;
     orderTotal.textContent = totalText;
     submitButton.textContent = `${totalText} 결제하기`;
   }
@@ -2264,7 +2349,8 @@ async function initCheckoutPage() {
     detailAddressInput: shippingAddressDetailInput,
     searchButton: addressSearchButton,
     statusElement: addressSearchStatus,
-    shouldKeepDisabled: () => submissionInProgress,
+    onAddressChange: () => postalCodeInput.dispatchEvent(new Event("change")),
+    shouldKeepDisabled: () => submissionInProgress || checkoutInvalidated,
   });
 
   customerRequestPreset.addEventListener("change", () => {
@@ -2285,15 +2371,13 @@ async function initCheckoutPage() {
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (submissionInProgress) return;
+    if (submissionInProgress || checkoutInvalidated) return;
     if(cartPriceConfirmation){setCheckoutMessage(messageBox,"변경된 가격을 먼저 확인해 주세요.");return;}
 
     const shippingAddress = validateShippingAddress();
     const quantity = readQuantity();
     quantityInput.value = String(quantity);
-    paymentTermsInput.setCustomValidity(paymentTermsInput.checked
-      ? "" : "토스페이 결제 필수 약관에 동의해 주세요.");
-    if (!paymentTermsInput.checked) setPaymentPanelExpanded(true);
+    renderOrderTotal();
     if (!form.reportValidity()) return;
 
     const payload = {
@@ -2380,11 +2464,12 @@ async function initCheckoutPage() {
         resultMessage.textContent = error.message || "결제창을 열지 못했습니다. 다시 시도해 주세요.";
       }
     } catch (error) {
+      if (error.requiresLogin && !checkoutInvalidated) invalidateCheckout?.(error.message);
       setCheckoutMessage(messageBox, incidentMessage(error.message || "결제 준비 중 문제가 발생했습니다.", error.requestId),
         error.requiresLogin ? checkoutLoginHref() : null);
     } finally {
       submissionInProgress = false;
-      submitButton.disabled = false;
+      submitButton.disabled = checkoutInvalidated;
       renderOrderTotal();
     }
   });
@@ -2392,7 +2477,21 @@ async function initCheckoutPage() {
   guard.hidden = true;
   form.hidden = false;
   renderOrderTotal();
-  window.NanacocoaShippingAddresses?.checkout({form,session,hasSubmission:()=>Boolean(submissionKey),isSubmitting:()=>submissionInProgress});
+  invalidateCheckout = window.NanacocoaShippingAddresses?.checkout({
+    form,
+    session,
+    hasSubmission: () => Boolean(submissionKey),
+    isSubmitting: () => submissionInProgress,
+    onPrivateDataCleared() {
+      checkoutInvalidated = true;
+      buyerName.textContent = "";
+      buyerEmail.textContent = "";
+      customerRequestPreset.value = "";
+      customerRequestInput.value = "";
+      customerRequestCustom.hidden = true;
+      addressSearchButton.disabled = true;
+    },
+  });
 }
 
 initMenu();

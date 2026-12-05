@@ -60,6 +60,12 @@
 
 2026-11-26 주문·결제 장애 추적 검증에서 H2 Java 268개, 격리 MySQL 8.4.10 집중 68개, 실제 모의 PG HTTP 종단 6개가 통과했다. Chrome checkout의 승인 거절 요청 번호를 정형 로그와 확인했으며 같은 번호로 비식별 해결 자료를 생성했다. 전체 하네스는 기존 구조·보안 예외가 유지된 `BASELINED`다. 로컬 검증 근거와 남은 운영 인수 범위는 실행 기록에서 추적한다. [구현·검증 실행 기록](../exec-plans/completed/order-payment-observability-implementation.md)
 
+2026-11-30 주문·결제 화면을 현재 `feature/73` 작업 트리의 `fa35242` 기준으로 개편했다.
+데스크톱 2열·모바일 1열 주문서, 실제 상품별 금액과 필수 동의 팝업을 제공한다.
+Chrome에서 바로 구매, 복수 상품 모의 결제, 결제창 실패 후 동일 주문 재시도,
+동의 누락 차단과 로그아웃 시 개인정보 제거를 확인했다. 이번 UI의 main 반영과
+실제 결제·운영 배포 대상 인수는 대기 중이다. [구현·검증 기록](../exec-plans/completed/checkout-layout.md)
+
 2026-11-21 다음 P0 기술 작업을 [이슈 #32](https://github.com/JooonWooKim/nanacocoa-service/issues/32)의
 [종단 검증 PRD](p0-commerce-e2e-prd.md)로 준비했다. `feature/32`의 문서는 로컬 미커밋이다.
 준비 check는 기존 구조·보안 예외만 BASELINED이며 Java 191개 실패·skip 0개다.

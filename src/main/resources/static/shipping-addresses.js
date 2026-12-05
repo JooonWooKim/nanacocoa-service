@@ -204,7 +204,7 @@ window.NanacocoaShippingAddresses = (() => {
     await readList(true);
   }
 
-  function checkout({ form, session, hasSubmission, isSubmitting }) {
+  function checkout({ form, session, hasSubmission, isSubmitting, onPrivateDataCleared = () => {} }) {
     const inputs = {
       recipientName: form.elements.recipientName, phoneNumber: form.elements.phoneNumber,
       postalCode: form.querySelector('[data-address-postal-code]'),
@@ -212,18 +212,34 @@ window.NanacocoaShippingAddresses = (() => {
     };
     const initial = Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, input.value]));
     let touched = Object.entries(initial).some(([name, value]) => name === 'recipientName' ? value !== (session.name || '') : Boolean(value));
-    let autoApplied = false, generation = 0, rows = [];
+    let autoApplied = false, invalidated = false, generation = 0, rows = [];
     const panel = document.createElement('div'); panel.className = 'saved-address-picker';
-    const label = document.createElement('label'); label.textContent = '저장 배송지 선택 (선택하면 현재 배송 정보가 바뀝니다)';
-    const select = document.createElement('select'); select.setAttribute('aria-label', '저장 배송지 선택');
+    const label = document.createElement('label'); label.textContent = '배송지 선택';
+    const select = document.createElement('select'); select.id = 'checkout-saved-address';
+    label.htmlFor = select.id;
     const message = document.createElement('p'); message.setAttribute('role', 'status');
     const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = '배송지 다시 조회';
+    retry.hidden = true;
     const manageLink = document.createElement('a'); manageLink.href = 'shipping-addresses.html'; manageLink.textContent = '배송지 관리';
-    label.append(select); panel.append(label, message, retry, manageLink);
+    const controls = document.createElement('div'); controls.className = 'checkout-address-picker-controls';
+    controls.append(select, manageLink, message, retry);
+    panel.append(label, controls);
     form.querySelector('.checkout-fields').before(panel);
     function resetOptions() {
       select.replaceChildren();
       const manual = document.createElement('option'); manual.value = ''; manual.textContent = '직접 입력 / 현재 입력 유지'; select.append(manual);
+    }
+    function clearPrivate(errorMessage = '') {
+      invalidated = true;
+      generation++;
+      rows = [];
+      resetOptions();
+      Object.values(inputs).forEach(input => { input.value = ''; });
+      select.disabled = true;
+      retry.hidden = true;
+      form.querySelector('[data-order-submit]').disabled = true;
+      message.textContent = errorMessage;
+      onPrivateDataCleared();
     }
     resetOptions();
     Object.values(inputs).forEach(input => {
@@ -231,7 +247,7 @@ window.NanacocoaShippingAddresses = (() => {
       input.addEventListener('change', () => { touched = true; select.value = ''; });
     });
     function apply(row) {
-      if (hasSubmission() || isSubmitting()) return;
+      if (invalidated || hasSubmission() || isSubmitting()) return;
       for (const [name, input] of Object.entries(inputs)) { input.value = row[name] || ''; input.setCustomValidity(''); }
       select.value = String(row.id);
     }
@@ -242,11 +258,12 @@ window.NanacocoaShippingAddresses = (() => {
       if (row) { apply(row); message.textContent = '선택한 배송지를 주문서에 입력했습니다. 직접 수정해도 주소록은 바뀌지 않습니다.'; }
     });
     async function refresh() {
-      if (hasSubmission() || isSubmitting()) return;
+      if (invalidated || hasSubmission() || isSubmitting()) return;
       const token = ++generation; retry.disabled = true;
       try {
-        const book = await request(session.checkoutAccount);
+        const book = await request(session.checkoutAccount, '', {}, () => token === generation);
         if (token !== generation || hasSubmission() || isSubmitting()) return;
+        retry.hidden = true;
         rows = book.items; resetOptions();
         for (const row of rows) {
           const option = document.createElement('option'); option.value = String(row.id);
@@ -259,26 +276,24 @@ window.NanacocoaShippingAddresses = (() => {
         } else message.textContent = !rows.length ? '등록한 배송지가 없습니다. 직접 입력해 주세요.'
           : !row ? '기본 배송지가 없습니다. 배송지를 선택하거나 직접 입력해 주세요.' : '현재 배송 정보는 유지했습니다. 다른 배송지를 선택할 수 있습니다.';
       } catch (error) {
+        if (token !== generation) return;
+        if (error.accountChanged) { clearPrivate(error.message); return; }
         rows = []; resetOptions();
-        if (error.accountChanged) {
-          Object.values(inputs).forEach(input => { input.value = ''; });
-          form.querySelector('[data-order-submit]').disabled = true;
-          message.textContent = error.message;
-        } else message.textContent = '배송지 조회에 실패했습니다. 직접 입력하거나 다시 조회해 주세요.';
-      } finally { retry.disabled = false; }
+        retry.hidden = false;
+        message.textContent = '배송지 조회에 실패했습니다. 직접 입력하거나 다시 조회해 주세요.';
+      } finally { if (token === generation) retry.disabled = false; }
     }
     retry.onclick = refresh;
-    protectHistory(() => { rows = []; generation++; resetOptions(); Object.values(inputs).forEach(input => { input.value = ''; }); });
+    protectHistory(() => clearPrivate());
     window.addEventListener('focus', async () => {
+      if (invalidated) return;
       try { await currentSession(session.checkoutAccount); }
       catch (error) {
-        if (error.accountChanged) {
-          rows = []; generation++; resetOptions(); Object.values(inputs).forEach(input => { input.value = ''; });
-          form.querySelector('[data-order-submit]').disabled = true; message.textContent = error.message;
-        }
+        if (error.accountChanged && !invalidated) clearPrivate(error.message);
       }
     });
     refresh();
+    return clearPrivate;
   }
   return { manage, checkout };
 })();
