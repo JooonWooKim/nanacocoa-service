@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | 상태 | 기술 개발·검증 우선 · 판매자 운영 기준 협의는 후순위 대기(실제 출시 전 필수) |
-| 기준일 | 2026-12-05 확인한 원격 `main` `ec25d329b87000ccb1fce3e6c5815f200f20c46a` · [PR #82](https://github.com/JooonWooKim/nanacocoa-service/pull/82) 병합 |
+| 기준일 | 2026-12-05 확인한 원격 `main` `5dbbccd2557d5b75a0b90c9457ce6fac2bdebd35` · [PR #84](https://github.com/JooonWooKim/nanacocoa-service/pull/84) 병합 |
 | 대상 | 구매 회원, 배송·환불 운영자, 출시 승인 담당자 |
 | 배송 운영 UI 기준 | [이슈 #79](https://github.com/JooonWooKim/nanacocoa-service/issues/79) · [PR #81](https://github.com/JooonWooKim/nanacocoa-service/pull/81)로 `main` 반영 (`e377995`) |
 | FAQ UI 기준 | [이슈 #75](https://github.com/JooonWooKim/nanacocoa-service/issues/75) · [PR #76](https://github.com/JooonWooKim/nanacocoa-service/pull/76)로 `main` 반영 (`bcf77f1`) |
@@ -45,9 +45,10 @@
 | DISCOVERY-NOTIFY | P1 · main 반영 완료 | [사이트 내 주문 상태 알림](order-notification-prd.md) | [이슈 #44](https://github.com/JooonWooKim/nanacocoa-service/issues/44) · 거래 확정 알림, 회원 알림함, 운영자 재시도 · [PR #45](https://github.com/JooonWooKim/nanacocoa-service/pull/45) 병합 | 배포 대상 인수·시작 시각 확정 및 활성화 |
 | DISCOVERY-SUPPORT-NOTIFY | P1 · main 반영 완료 | [1:1 문의 최초 답변 알림](support-reply-notification-prd.md) | [이슈 #46](https://github.com/JooonWooKim/nanacocoa-service/issues/46) · 확정 답변 알림·문의 상세 연결·운영자 재처리 · [PR #47](https://github.com/JooonWooKim/nanacocoa-service/pull/47) 병합 | 배포 대상 인수·시작 시각 확정 및 활성화 |
 | DISCOVERY-RESTOCK-NOTIFY | P1 · main 반영 완료 | [품절 상품 재입고 알림](restock-notification-prd.md) | [이슈 #48](https://github.com/JooonWooKim/nanacocoa-service/issues/48) · 회원 신청·확정 재입고·사이트 알림 · [PR #49](https://github.com/JooonWooKim/nanacocoa-service/pull/49) 병합 | 배포 대상 인수·시작 시각 확정 및 활성화 |
-| DISCOVERY-SUPPORT-FOLLOW-UP | P1 · 로컬 구현 및 기술 검증 완료 / main 반영 대기 | [1:1 문의 추가 질문과 답변](support-follow-up-prd.md) | [이슈 #83](https://github.com/JooonWooKim/nanacocoa-service/issues/83) · `feature/83` · 추가 질문과 답변 각 1회, 추가 답변 대기 조회, 사이트 알림. H2 전체 275개·격리 MySQL 22개·HTTP·Chrome PASS | 변경 검토와 병합, 배포 대상 V19 적용·알림 시작 시각 확인 |
+| DISCOVERY-SUPPORT-FOLLOW-UP | P1 · main 반영 및 기술 검증 완료 | [1:1 문의 추가 질문과 답변](support-follow-up-prd.md) | [이슈 #83](https://github.com/JooonWooKim/nanacocoa-service/issues/83) · `feature/83` · 추가 질문과 답변 각 1회, 추가 답변 대기 조회, 사이트 알림. H2 전체 275개·격리 MySQL 22개·HTTP·Chrome PASS · [PR #84](https://github.com/JooonWooKim/nanacocoa-service/pull/84) 병합 | 배포 대상 V19 적용·알림 시작 시각 확인 |
+| DISCOVERY-FAQ-EDITOR | P1 · 로컬 구현 및 기술 검증 완료 / main 반영 대기 | [운영자 FAQ 초안 편집과 미리보기](faq-editor-prd.md) | [이슈 #85](https://github.com/JooonWooKim/nanacocoa-service/issues/85) · `feature/85` · 공용 초안, 순서·미리보기, 동시 저장 보호, 검토용 JSON. Java 278개·격리 MySQL 12개·HTTP·Chrome PASS | 변경 검토와 병합, 배포 대상 V20 적용, FAQ 운영 문구 검토 및 배포 |
 
-1. SEC·PAY·RETURN·POLICY와 상태 확인 정비, 이슈 #32의 모의 PG와 구매·환불 12개 기술 시나리오가 main에 반영됐다. P1의 장바구니, 배송지 주소록, 이메일 비밀번호 복구, 상품 탐색, FAQ·1:1 문의와 기존 사이트 알림이 main에 반영됐다. [이슈 #83](https://github.com/JooonWooKim/nanacocoa-service/issues/83)의 추가 대화와 알림은 `feature/83`에서 구현·기술 검증을 완료했다. 검토·병합과 운영 인수·정책 승인은 남아 있다.
+1. SEC·PAY·RETURN·POLICY와 상태 확인 정비, 이슈 #32의 모의 PG와 구매·환불 12개 기술 시나리오가 main에 반영됐다. P1의 장바구니, 배송지 주소록, 이메일 비밀번호 복구, 상품 탐색, FAQ·1:1 문의와 기존 사이트 알림이 main에 반영됐다. [이슈 #83](https://github.com/JooonWooKim/nanacocoa-service/issues/83)의 추가 대화와 알림은 [PR #84](https://github.com/JooonWooKim/nanacocoa-service/pull/84)로 main에 반영됐다. 운영 인수·정책 승인은 남아 있다.
 2. 판매자 정보·배송비·취소/반품 조건 협의와 운영 약관 작성·승인은 후순위로 미룬다. 이를 다음 기능 구현의 선행 작업으로 선택하지 않는다. 판매자 협의 대기 중에도 기술 검증과 운영 기준에 의존하지 않는 P1 기능 준비·구현을 진행할 수 있다. P1의 기존 우선순위는 유지한다.
 3. [운영 배포 사전점검](production-release-preflight-prd.md)은 [PR #53](https://github.com/JooonWooKim/nanacocoa-service/pull/53)으로 main에 반영됐다. 실제 후보에 대한 운영 검토는 대기 중이다.
 4. [격리 MySQL 8.4 품질 검사](mysql-quality-gate-prd.md)는 [PR #56](https://github.com/JooonWooKim/nanacocoa-service/pull/56)으로 main에 반영됐다. H2·MySQL GitHub 검사도 통과했다.
@@ -56,6 +57,7 @@
    [증거 수집 명령](release-evidence-prd.md)은 같은 후보의 GitHub `QUALITY` 행을 대조해 이 입력을 생성한다. [병합 후 Quality 실행](https://github.com/JooonWooKim/nanacocoa-service/actions/runs/45945499074)의 아티팩트를 내려받아 BASELINED 보존을 확인했다.
    [롤백 리허설](release-rollback-prd.md)은 후보 이행 전후의 결제 키·멱등성 정보 보존을 확인하고, 이전 버전 앱으로 복원된 주문을 읽어 배포 승인 검토에 필요한 기술 증거를 남긴다.
 7. 판매자와 협의할 수 있게 되면 아래 후순위 운영 작업을 재개한다. 확정한 조건을 문서·서버 설정과 대조하고 실제 데이터 등록, 전체 인스턴스 배포·최종 운영 검증을 거쳐 출시한다. 승인·설정 전에는 신규 가입·RETURN 신규 신청/처리·실거래를 활성화하지 않는다.
+8. [이슈 #85](https://github.com/JooonWooKim/nanacocoa-service/issues/85)의 FAQ 초안 편집과 미리보기는 `feature/85`에서 구현·기술 검증을 완료했다. 검토용 파일을 내보낼 수 있고, 공개 FAQ는 검토 후 배포한 카탈로그를 계속 사용한다. 검토·병합과 운영 인수는 남아 있다.
 
 [기본 Compose MySQL 포트 격리](mysql-port-isolation-prd.md)는 배포 적용 시 기본 구성의 MySQL 호스트 게시를 제거한다. 배포 대상의 구성 적용과 접근 확인은 운영 인수에서 추적한다.
 

@@ -34,7 +34,7 @@ class SupportFollowUpMigrationTest {
                 """);
             sql.executeUpdate(notification.formatted("SUPPORT_ANSWERED"));
         }
-        var flyway = Flyway.configure().dataSource(url, user, "").locations("classpath:db/migration").load();
+        var flyway = Flyway.configure().dataSource(url, user, "").locations("classpath:db/migration").target("19").load();
         assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
         flyway.validate();
         try (var connection = DriverManager.getConnection(url, user, ""); var sql = connection.createStatement()) {

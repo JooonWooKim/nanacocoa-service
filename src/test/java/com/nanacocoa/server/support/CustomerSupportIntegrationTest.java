@@ -6,9 +6,12 @@ import com.nanacocoa.server.common.userdetails.UserDetailsImpl;
 import com.nanacocoa.server.member.entity.Member;
 import com.nanacocoa.server.member.repository.MemberRepository;
 import com.nanacocoa.server.support.dto.reqeust.SupportRequests;
+import com.nanacocoa.server.support.dto.response.SupportResponses.Faq;
+import com.nanacocoa.server.support.dto.response.SupportResponses.FaqDraftView;
 import com.nanacocoa.server.support.dto.response.SupportResponses.Receipt;
 import com.nanacocoa.server.support.repository.InquiryRepository;
 import com.nanacocoa.server.support.service.FaqCatalog;
+import com.nanacocoa.server.support.service.FaqDraftService;
 import com.nanacocoa.server.support.service.SupportService;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -37,6 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CustomerSupportIntegrationTest {
     static final String API = "/api/support/inquiries";
     static final String ADMIN = "/api/admin/support/inquiries";
+    static final String FAQ_DRAFT = "/api/admin/support/faq/draft";
     static final String PASSWORD = "SyntheticSupport123!";
 
     @DynamicPropertySource static void database(DynamicPropertyRegistry values) {
@@ -52,6 +56,7 @@ class CustomerSupportIntegrationTest {
     }
 
     @Autowired SupportService service;
+    @Autowired FaqDraftService faqDrafts;
     @Autowired InquiryRepository inquiries;
     @Autowired MemberRepository members;
     @Autowired PasswordEncoder passwords;
@@ -286,5 +291,102 @@ class CustomerSupportIntegrationTest {
         } finally {
             workers.shutdownNow();
         }
+    }
+
+    @Test void faqDraftRequiresAdminAndCsrfAndExportsWithoutChangingPublicFaq() throws Exception {
+        FaqDraftView initial = resetFaqDraft();
+        var editor = login(admin);
+        var customer = login(owner);
+        var draft = new ArrayList<>(initial.items());
+        draft.add(0, new Faq("fixture-order", "초안 문답", "<strong>일반 텍스트</strong>", null));
+        String payload = json.writeValueAsString(new SupportRequests.SaveFaqDraft(initial.revision(), initial.catalogRevision(), draft));
+        String publicBefore = mvc.perform(get("/api/support/faq")).andReturn().getResponse().getContentAsString();
+        mvc.perform(get(FAQ_DRAFT)).andExpect(status().isUnauthorized());
+        mvc.perform(get(FAQ_DRAFT).session(customer)).andExpect(status().isForbidden());
+        mvc.perform(get(FAQ_DRAFT + "/export?revision=0").session(customer)).andExpect(status().isForbidden());
+        mvc.perform(put(FAQ_DRAFT).session(customer).with(csrf(mvc)).contentType("application/json").content(payload))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(FAQ_DRAFT).session(editor).contentType("application/json").content(payload))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CSRF_INVALID"));
+        mvc.perform(put(FAQ_DRAFT).session(editor).with(csrf(mvc)).header("X-Checkout-Account", owner.checkoutAccount())
+                .contentType("application/json").content(payload)).andExpect(status().isConflict());
+        mvc.perform(put(FAQ_DRAFT).session(editor).with(csrf(mvc)).contentType("application/json").content(payload))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.items[0].id").value("fixture-order"));
+        mvc.perform(get(FAQ_DRAFT).session(login(admin)))
+                .andExpect(jsonPath("$.data.items[0].answer").value("<strong>일반 텍스트</strong>"));
+        var file = mvc.perform(get(FAQ_DRAFT + "/export?revision=1").session(editor))
+                .andExpect(status().isOk()).andExpect(content().contentType("application/json"))
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"faq.json\""))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn().getResponse().getContentAsByteArray();
+        assertThat(new FaqCatalog(json, new ByteArrayResource(file)).entries()).containsExactlyElementsOf(draft);
+        assertThat(mvc.perform(get("/api/support/faq")).andReturn().getResponse().getContentAsString()).isEqualTo(publicBefore);
+    }
+
+    @Test void faqDraftValidatesExistingLinksAndKeepsOneConcurrentWriter() throws Exception {
+        var initial = resetFaqDraft();
+        var user = user(admin);
+        var original = initial.items().get(0);
+        var withoutOriginal = initial.items().subList(1, initial.items().size());
+        assertThatThrownBy(() -> faqDrafts.save(new SupportRequests.SaveFaqDraft(0L, initial.catalogRevision(), withoutOriginal), null, user))
+                .isInstanceOfSatisfying(NanacocoaException.class, e -> assertThat(e.getErrorCode()).isEqualTo(FAQ_DRAFT_INVALID));
+        for (Faq bad : List.of(original, new Faq("fixture-bad", " ", "답변", null),
+                new Faq("fixture-link", "질문", "답변", "https://example.test"))) {
+            var items = new ArrayList<>(initial.items());
+            items.add(bad);
+            assertThatThrownBy(() -> faqDrafts.save(new SupportRequests.SaveFaqDraft(0L, initial.catalogRevision(), items), null, user))
+                    .isInstanceOfSatisfying(NanacocoaException.class, e -> assertThat(e.getErrorCode()).isEqualTo(FAQ_DRAFT_INVALID));
+        }
+        var withoutPolicy = initial.items().stream().map(row -> new Faq(row.id(), row.question(), row.answer(), null)).toList();
+        assertThatThrownBy(() -> faqDrafts.save(new SupportRequests.SaveFaqDraft(0L, initial.catalogRevision(), withoutPolicy), null, user))
+                .isInstanceOfSatisfying(NanacocoaException.class, e -> assertThat(e.getErrorCode()).isEqualTo(FAQ_DRAFT_INVALID));
+
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var requests = List.of("첫 번째 편집", "두 번째 편집").stream().<Callable<Boolean>>map(question -> () -> {
+                var items = new ArrayList<>(initial.items());
+                items.set(0, new Faq(original.id(), question, original.answer(), original.policyHref()));
+                try {
+                    faqDrafts.save(new SupportRequests.SaveFaqDraft(0L, initial.catalogRevision(), items), null, user);
+                    return true;
+                } catch (NanacocoaException failure) {
+                    assertThat(failure.getErrorCode()).isEqualTo(FAQ_DRAFT_CONFLICT);
+                    return false;
+                }
+            }).toList();
+            var results = pool.invokeAll(requests, 15, TimeUnit.SECONDS);
+            assertThat(List.of(results.get(0).get(), results.get(1).get())).containsExactlyInAnyOrder(true, false);
+            assertThat(faqDrafts.get(user).revision()).isEqualTo(1);
+            assertThat(faqDrafts.get(user).items().get(0).question()).isIn("첫 번째 편집", "두 번째 편집");
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test void faqDraftWithOldCatalogRemainsReadableAndRequiresReloadBeforeExport() {
+        var initial = resetFaqDraft();
+        var user = user(admin);
+        var draft = new ArrayList<>(initial.items());
+        draft.add(new Faq("fixture-old", "이전 초안", "보존할 답변", null));
+        var saved = faqDrafts.save(new SupportRequests.SaveFaqDraft(0L, initial.catalogRevision(), draft), null, user);
+        String oldRevision = "a".repeat(64);
+        sql.update("update support_faq_draft set catalog_revision = ? where id = 1", oldRevision);
+        var stale = faqDrafts.get(user);
+        assertThat(stale.draftCatalogRevision()).isEqualTo(oldRevision);
+        assertThat(stale.items()).containsExactlyElementsOf(draft);
+        assertThatThrownBy(() -> faqDrafts.export(saved.revision(), user))
+                .isInstanceOfSatisfying(NanacocoaException.class, e -> assertThat(e.getErrorCode()).isEqualTo(FAQ_DRAFT_CONFLICT));
+        assertThatThrownBy(() -> faqDrafts.save(new SupportRequests.SaveFaqDraft(saved.revision(), oldRevision, draft), null, user))
+                .isInstanceOfSatisfying(NanacocoaException.class, e -> assertThat(e.getErrorCode()).isEqualTo(FAQ_DRAFT_CONFLICT));
+        var reloaded = faqDrafts.save(new SupportRequests.SaveFaqDraft(saved.revision(), stale.catalogRevision(), stale.published()), null, user);
+        assertThat(reloaded.draftCatalogRevision()).isEqualTo(stale.catalogRevision());
+        sql.update("update support_faq_draft set catalog_revision = ? where id = 1", oldRevision);
+        assertThat(faqDrafts.get(user).draftCatalogRevision()).isEqualTo(stale.catalogRevision());
+    }
+
+    private FaqDraftView resetFaqDraft() {
+        sql.update("update support_faq_draft set revision = 0, catalog_revision = null, items_json = null where id = 1");
+        return faqDrafts.get(user(admin));
     }
 }

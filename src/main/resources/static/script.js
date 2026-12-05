@@ -520,6 +520,7 @@ function cartLoginReturnUrl() {
     return id ? `support-inquiries.html?inquiryId=${id}` : "support-inquiries.html";
   }
   if (params.get("return") === "support-admin") return "support-admin.html";
+  if (params.get("return") === "faq-admin") return "faq-admin.html";
   if (params.get("return") === "notifications") return "notifications.html";
   if (params.get("return") === "notification-admin") return "notification-admin.html";
   if (params.get("return") === "inventory") return "inventory.html";
