@@ -2,6 +2,7 @@ package com.nanacocoa.server.payment.service;
 
 import com.nanacocoa.server.common.exception.NanacocoaException;
 import com.nanacocoa.server.common.observability.IncidentTrace;
+import com.nanacocoa.server.common.observability.IncidentTrace.Result;
 import com.nanacocoa.server.payment.entity.CancellationStatus;
 import com.nanacocoa.server.payment.entity.Payment;
 import com.nanacocoa.server.payment.entity.PaymentCancellation;
@@ -13,6 +14,7 @@ import com.nanacocoa.server.payment.pg.TossPaymentsClient;
 import com.nanacocoa.server.payment.pg.TossPaymentsException;
 import com.nanacocoa.server.payment.repository.PaymentCancellationRepository;
 import com.nanacocoa.server.payment.repository.PaymentRepository;
+import com.nanacocoa.server.payment.service.PaymentRecoveryMetrics.Kind;
 import com.nanacocoa.server.payment.service.PaymentTransactionalService.ApprovalWork;
 import com.nanacocoa.server.payment.service.PaymentTransactionalService.CancellationWork;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,6 +39,7 @@ public class PaymentRecoveryService {
 	private final OrderPaymentLock paymentLockManager;
 	private final TossPaymentsClient tossPaymentsClient;
 	private final Duration approvalExpiry;
+	private final PaymentRecoveryMetrics metrics;
 
 	public PaymentRecoveryService(
 			PaymentRepository paymentRepository,
@@ -44,6 +47,7 @@ public class PaymentRecoveryService {
 			PaymentTransactionalService transactionalService,
 			OrderPaymentLock paymentLockManager,
 			TossPaymentsClient tossPaymentsClient,
+			PaymentRecoveryMetrics metrics,
 			@Value("${payment.reconciliation.approval-expiry:11m}") Duration approvalExpiry) {
 		this.paymentRepository = paymentRepository;
 		this.cancellationRepository = cancellationRepository;
@@ -51,6 +55,7 @@ public class PaymentRecoveryService {
 		this.paymentLockManager = paymentLockManager;
 		this.tossPaymentsClient = tossPaymentsClient;
 		this.approvalExpiry = approvalExpiry;
+		this.metrics = metrics;
 	}
 
 	public void reconcileDueApprovals(int batchSize) {
@@ -113,39 +118,39 @@ public class PaymentRecoveryService {
 		}
 
 		if (!ready(work.nextRetryAt(), manual)) return;
-		if (work.recoveryAction() == PaymentRecoveryAction.COMPENSATE_APPROVAL) IncidentTrace.markCompensation();
+		Kind kind = work.recoveryAction() == PaymentRecoveryAction.COMPENSATE_APPROVAL
+				? Kind.APPROVAL_COMPENSATION : Kind.APPROVAL_VERIFICATION;
+		if (kind == Kind.APPROVAL_COMPENSATION) IncidentTrace.markCompensation();
+		IncidentTrace.mark(metrics.record(kind, manual, () -> recoverApproval(work)));
+	}
 
+	private Result recoverApproval(ApprovalWork work) {
 		TossPaymentResponse response;
 		try {
 			response = tossPaymentsClient.findByOrderId(work.orderId());
 		} catch (TossPaymentsException exception) {
-			handleApprovalLookupFailure(work, exception);
-			return;
+			return handleApprovalLookupFailure(work, exception);
 		}
 
 		if (!Objects.equals(work.paymentKey(), response.getPaymentKey())
 				|| !Objects.equals(work.orderId(), response.getOrderId())
 				|| !Objects.equals(work.amount(), response.getTotalAmount())) {
-			rescheduleApproval(work, "PG_PAYMENT_MISMATCH", "결제사 조회 결과가 요청한 결제와 일치하지 않습니다.");
-			return;
+			return rescheduleApproval(work, "PG_PAYMENT_MISMATCH", "결제사 조회 결과가 요청한 결제와 일치하지 않습니다.");
 		}
 
 		if ("ABORTED".equals(response.getStatus()) || "EXPIRED".equals(response.getStatus())) {
 			transactionalService.failApproval(work.paymentId(), response.getStatus(), "결제사가 승인 실패를 확인했습니다.");
-			IncidentTrace.mark(FAILED);
-			return;
+			return FAILED;
 		}
 
 		if (response.isCanceled()) {
 			IncidentTrace.markCompensation();
 			transactionalService.completeCompensation(work.paymentId(), response);
-			IncidentTrace.mark(SUCCESS);
-			return;
+			return SUCCESS;
 		}
 
 		if (work.recoveryAction() == PaymentRecoveryAction.COMPENSATE_APPROVAL) {
-			compensateRecoveredApproval(work, response);
-			return;
+			return compensateRecoveredApproval(work, response);
 		}
 
 		if (!response.isDone()) {
@@ -154,46 +159,43 @@ public class PaymentRecoveryService {
 					"UNSUPPORTED_PG_STATUS",
 					"지원하지 않는 PG 상태: " + response.getStatus()
 			);
-			IncidentTrace.mark(PENDING);
-			return;
+			return PENDING;
 		}
 
 		try {
 			transactionalService.completeApproval(work.paymentId(), response);
-			IncidentTrace.mark(SUCCESS);
+			return SUCCESS;
 		} catch (RuntimeException exception) {
 			transactionalService.requestCompensation(
 					work.paymentId(),
 					"RECOVERY_COMPLETION_FAILED",
 					exception.getMessage()
 			);
-			IncidentTrace.mark(PENDING);
+			return PENDING;
 		}
 	}
 
-	private void handleApprovalLookupFailure(ApprovalWork work, TossPaymentsException exception) {
+	private Result handleApprovalLookupFailure(ApprovalWork work, TossPaymentsException exception) {
 		if (exception.isNotFound() && work.recoveryAction() == PaymentRecoveryAction.VERIFY_APPROVAL) {
 			if (work.createdAt().plus(approvalExpiry).isBefore(LocalDateTime.now())) {
 				transactionalService.failApproval(work.paymentId(), exception.getCode(), exception.getMessage());
-				IncidentTrace.mark(FAILED);
-			} else {
-				retryApprovalWithSameIdempotencyKey(work);
+				return FAILED;
 			}
-			return;
+			return retryApprovalWithSameIdempotencyKey(work);
 		}
-		rescheduleApproval(work, exception.getCode(), exception.getMessage());
+		return rescheduleApproval(work, exception.getCode(), exception.getMessage());
 	}
 
-	private void rescheduleApproval(ApprovalWork work, String code, String message) {
+	private Result rescheduleApproval(ApprovalWork work, String code, String message) {
 		if (work.recoveryAction() == PaymentRecoveryAction.COMPENSATE_APPROVAL) {
 			transactionalService.requestCompensation(work.paymentId(), code, message);
 		} else {
 			transactionalService.recordUncertainApproval(work.paymentId(), code, message);
 		}
-		IncidentTrace.mark(PENDING);
+		return PENDING;
 	}
 
-	private void retryApprovalWithSameIdempotencyKey(ApprovalWork work) {
+	private Result retryApprovalWithSameIdempotencyKey(ApprovalWork work) {
 		try {
 			TossPaymentResponse response = tossPaymentsClient.confirm(
 					work.paymentKey(),
@@ -202,34 +204,32 @@ public class PaymentRecoveryService {
 					work.approvalIdempotencyKey()
 			);
 			transactionalService.completeApproval(work.paymentId(), response);
-			IncidentTrace.mark(SUCCESS);
+			return SUCCESS;
 		} catch (TossPaymentsException exception) {
 			if (exception.isDefinitive()) {
 				transactionalService.failApproval(work.paymentId(), exception.getCode(), exception.getMessage());
-				IncidentTrace.mark(FAILED);
-			} else {
-				transactionalService.recordUncertainApproval(work.paymentId(), exception.getCode(), exception.getMessage());
-				IncidentTrace.mark(PENDING);
+				return FAILED;
 			}
+			transactionalService.recordUncertainApproval(work.paymentId(), exception.getCode(), exception.getMessage());
+			return PENDING;
 		} catch (RuntimeException exception) {
 			transactionalService.requestCompensation(
 					work.paymentId(),
 					"RECOVERY_COMPLETION_FAILED",
 					exception.getMessage()
 			);
-			IncidentTrace.mark(PENDING);
+			return PENDING;
 		}
 	}
 
-	private void compensateRecoveredApproval(ApprovalWork work, TossPaymentResponse lookupResponse) {
+	private Result compensateRecoveredApproval(ApprovalWork work, TossPaymentResponse lookupResponse) {
 		if (!lookupResponse.isDone()) {
 			transactionalService.requestCompensation(
 					work.paymentId(),
 					"COMPENSATION_LOOKUP_PENDING",
 					"보상할 승인 결제 상태를 확인할 수 없습니다."
 			);
-			IncidentTrace.mark(PENDING);
-			return;
+			return PENDING;
 		}
 
 		try {
@@ -239,10 +239,10 @@ public class PaymentRecoveryService {
 					work.compensationIdempotencyKey()
 			);
 			transactionalService.completeCompensation(work.paymentId(), cancelResponse);
-			IncidentTrace.mark(SUCCESS);
+			return SUCCESS;
 		} catch (TossPaymentsException exception) {
 			transactionalService.requestCompensation(work.paymentId(), exception.getCode(), exception.getMessage());
-			IncidentTrace.mark(PENDING);
+			return PENDING;
 		}
 	}
 
@@ -266,7 +266,10 @@ public class PaymentRecoveryService {
 		}
 
 		if (!ready(work.nextRetryAt(), manual)) return;
+		IncidentTrace.mark(metrics.record(Kind.CANCELLATION, manual, () -> recoverCancellation(work)));
+	}
 
+	private Result recoverCancellation(CancellationWork work) {
 		TossPaymentResponse lookup;
 		try {
 			lookup = tossPaymentsClient.findByOrderId(work.orderId());
@@ -276,22 +279,19 @@ public class PaymentRecoveryService {
 					exception.getCode(),
 					exception.getMessage()
 			);
-			IncidentTrace.mark(PENDING);
-			return;
+			return PENDING;
 		}
 
 		if (!Objects.equals(work.paymentKey(), lookup.getPaymentKey())
 				|| !Objects.equals(work.orderId(), lookup.getOrderId())
 				|| !Objects.equals(work.amount(), lookup.getTotalAmount())) {
 			transactionalService.recordUncertainCancellation(work.cancellationId(), "PG_PAYMENT_MISMATCH", "결제사 조회 결과 불일치");
-			IncidentTrace.mark(PENDING);
-			return;
+			return PENDING;
 		}
 
 		if (lookup.isCanceled()) {
 			transactionalService.completeCancellation(work.cancellationId(), lookup);
-			IncidentTrace.mark(SUCCESS);
-			return;
+			return SUCCESS;
 		}
 
 		if (!lookup.isDone()) {
@@ -300,8 +300,7 @@ public class PaymentRecoveryService {
 					"CANCEL_LOOKUP_PENDING",
 					"취소 가능한 결제 상태를 확인할 수 없습니다."
 			);
-			IncidentTrace.mark(PENDING);
-			return;
+			return PENDING;
 		}
 
 		try {
@@ -311,21 +310,18 @@ public class PaymentRecoveryService {
 					work.idempotencyKey()
 			);
 			transactionalService.completeCancellation(work.cancellationId(), cancelResponse);
-			IncidentTrace.mark(SUCCESS);
+			return SUCCESS;
 		} catch (TossPaymentsException exception) {
 			if (exception.isDefinitive()) {
 				transactionalService.failCancellation(work.cancellationId(), exception.getCode(), exception.getMessage());
-				IncidentTrace.mark(FAILED);
-			} else {
-				transactionalService.recordUncertainCancellation(
-						work.cancellationId(),
-						exception.getCode(),
-						exception.getMessage()
-				);
-				IncidentTrace.mark(PENDING);
+				return FAILED;
 			}
-		} catch (NanacocoaException exception) {
-			throw exception;
+			transactionalService.recordUncertainCancellation(
+					work.cancellationId(),
+					exception.getCode(),
+					exception.getMessage()
+			);
+			return PENDING;
 		}
 	}
 }

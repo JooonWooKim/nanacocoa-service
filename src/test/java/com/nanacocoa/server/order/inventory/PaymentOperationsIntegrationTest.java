@@ -1,6 +1,10 @@
 package com.nanacocoa.server.order.inventory;
 
 import com.nanacocoa.server.common.exception.NanacocoaException;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import javax.management.MBeanServer;
+import javax.management.ObjectName;
 import com.nanacocoa.server.common.userdetails.UserDetailsImpl;
 import com.nanacocoa.server.member.entity.Member;
 import com.nanacocoa.server.member.repository.MemberRepository;
@@ -69,6 +73,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @SpringBootTest(properties = {
     "spring.jpa.hibernate.ddl-auto=validate", "spring.jpa.open-in-view=false",
     "spring.flyway.enabled=true", "spring.sql.init.mode=never",
+    "spring.jmx.enabled=true", "management.endpoints.jmx.exposure.include=metrics",
     "shipping.carriers.test.name=테스트 택배",
     "shipping.carriers.test.tracking-pattern=[0-9]{10}",
     "shipping.carriers.test.tracking-url=https://carrier.example.test/track/{tracking}"
@@ -115,6 +120,9 @@ class PaymentOperationsIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired com.nanacocoa.server.payment.repository.PaymentRepository paymentRepository;
     @Autowired MockMvc mvc;
+    @Autowired MeterRegistry meters;
+    @Autowired MBeanServer mbeans;
+    static final String RECOVERY_TIMER = "nanacocoa.payment.recovery";
     @Autowired ObjectMapper json;
     @Autowired ShippingService shipping;
     @Autowired PasswordEncoder passwordEncoder;
@@ -326,7 +334,42 @@ class PaymentOperationsIntegrationTest {
         assertThat(paymentRepository.findById(work.paymentId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.CANCEL_PENDING);
         stock(product, 0, 0);
     }
+    Timer recoveryTimer(String kind, String source, String result) {
+        return meters.timer(RECOVERY_TIMER, "kind", kind, "source", source, "result", result);
+    }
+
+    @Test void recoveryMetricsUseLocalJmxWhileWebExposureRemainsDisabled() throws Exception {
+        var work = approval(order(product(1), 1));
+        due(work.paymentId());
+        when(tossPaymentsClient.findByOrderId(work.orderId())).thenReturn(response(work, "DONE"));
+        var timer = recoveryTimer("APPROVAL_VERIFICATION", "AUTOMATIC", "SUCCESS");
+        long before = timer.count();
+        double secondsBefore = timer.totalTime(TimeUnit.NANOSECONDS);
+        paymentRecovery.reconcileDueApprovals(100);
+        assertThat(timer.count()).isEqualTo(before + 1);
+        assertThat(timer.totalTime(TimeUnit.NANOSECONDS)).isGreaterThan(secondsBefore);
+        assertThat(paymentRepository.findById(work.paymentId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.SUCCESS);
+
+        var endpoint = new ObjectName("org.springframework.boot:type=Endpoint,name=Metrics");
+        assertThat(mbeans.isRegistered(endpoint)).isTrue();
+        assertThat(mbeans.invoke(endpoint, "listNames", new Object[0], new String[0]).toString())
+            .contains(RECOVERY_TIMER);
+        var snapshot = mbeans.invoke(endpoint, "metric",
+            new Object[] {RECOVERY_TIMER, List.of("kind:APPROVAL_VERIFICATION", "source:AUTOMATIC", "result:SUCCESS")},
+            new String[] {String.class.getName(), List.class.getName()});
+        assertThat(snapshot.toString()).contains("COUNT", "TOTAL_TIME");
+        mvc.perform(get("/actuator/metrics/" + RECOVERY_TIMER).session(session(admin)))
+            .andExpect(status().isNotFound());
+        assertThat(meters.find(RECOVERY_TIMER).timers()).allSatisfy(metric ->
+            assertThat(metric.getId().getTags()).extracting(io.micrometer.core.instrument.Tag::getKey)
+                .containsExactlyInAnyOrder("kind", "source", "result"));
+    }
+
     @Test void cancellationAndCompensationCompleteWithOriginalKeys() {
+        var cancellation = recoveryTimer("CANCELLATION", "MANUAL", "SUCCESS");
+        var compensationTimer = recoveryTimer("APPROVAL_COMPENSATION", "MANUAL", "SUCCESS");
+        long cancellationsBefore = cancellation.count();
+        long compensationsBefore = compensationTimer.count();
         var work = approval(order(product(1), 1));
         payments.completeApproval(work.paymentId(), response(work, "DONE"));
         var cancel = payments.prepareCancellation(work.paymentId(), "reason", UUID.randomUUID().toString(), "fp", buyer.getUsername());
@@ -336,15 +379,20 @@ class PaymentOperationsIntegrationTest {
         assertThat(operations.reconcile("CANCELLATION", ""+cancel.cancellationId(), admin).pending()).isFalse();
         assertThat(operations.reconcile("CANCELLATION", ""+cancel.cancellationId(), admin).pending()).isFalse();
         verify(tossPaymentsClient, times(1)).cancel(work.paymentKey(), "reason", cancel.idempotencyKey());
+        assertThat(cancellation.count()).isEqualTo(cancellationsBefore + 1);
         var compensation = approval(order(product(1), 1));
         payments.requestCompensation(compensation.paymentId(), "TEST", "private"); due(compensation.paymentId());
         when(tossPaymentsClient.findByOrderId(compensation.orderId())).thenReturn(response(compensation, "DONE"));
         when(tossPaymentsClient.cancel(eq(compensation.paymentKey()), anyString(), eq(compensation.compensationIdempotencyKey())))
             .thenReturn(response(compensation, "CANCELED"));
         assertThat(operations.reconcile("APPROVAL", ""+compensation.paymentId(), admin).pending()).isFalse();
+        assertThat(compensationTimer.count()).isEqualTo(compensationsBefore + 1);
         assertThat(orders.findByOrderId(compensation.orderId()).orElseThrow().getStockState()).isEqualTo(StockState.RELEASED);
     }
     @Test void concurrentManualAndScheduledRecoveryOnlyConfirmsOnce() throws Exception {
+        var automatic = recoveryTimer("APPROVAL_VERIFICATION", "AUTOMATIC", "SUCCESS");
+        var manual = recoveryTimer("APPROVAL_VERIFICATION", "MANUAL", "SUCCESS");
+        long attemptsBefore = automatic.count() + manual.count();
         var product = product(1); var work = approval(order(product, 1)); due(work.paymentId());
         var calls = new AtomicInteger();
         when(tossPaymentsClient.findByOrderId(work.orderId())).thenAnswer(invocation -> { calls.incrementAndGet(); Thread.sleep(100); return response(work, "DONE"); });
@@ -357,10 +405,15 @@ class PaymentOperationsIntegrationTest {
             start.countDown(); for (var future : futures) future.get(20, TimeUnit.SECONDS);
         } finally { executor.shutdownNow(); }
         assertThat(calls.get()).isEqualTo(1); stock(product, 0, 0);
+        assertThat(automatic.count() + manual.count()).isEqualTo(attemptsBefore + 1);
         assertThat(orders.findByOrderId(work.orderId()).orElseThrow().getStockState()).isEqualTo(StockState.SOLD);
     }
 
     @Test void cancellationTimeoutAndDefinitiveFailureDoNotRestock() {
+        var pending = recoveryTimer("CANCELLATION", "MANUAL", "PENDING");
+        var failed = recoveryTimer("CANCELLATION", "MANUAL", "FAILED");
+        long pendingBefore = pending.count();
+        long failedBefore = failed.count();
         var product = product(1); var work = approval(order(product, 1));
         payments.completeApproval(work.paymentId(), response(work, "DONE"));
         var cancel = payments.prepareCancellation(work.paymentId(), "reason", UUID.randomUUID().toString(), "fp", buyer.getUsername());
@@ -373,6 +426,8 @@ class PaymentOperationsIntegrationTest {
             var result = operations.reconcile("CANCELLATION", ""+cancel.cancellationId(), admin);
             assertThat(result.pending()).isEqualTo(i == 0);
         }
+        assertThat(pending.count()).isEqualTo(pendingBefore + 1);
+        assertThat(failed.count()).isEqualTo(failedBefore + 1);
         assertThat(paymentRepository.findById(work.paymentId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.SUCCESS);
         stock(product, 0, 0);
     }

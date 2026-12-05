@@ -12,6 +12,7 @@ import com.nanacocoa.server.payment.pg.TossPaymentsException;
 import com.nanacocoa.server.payment.repository.PaymentCancellationRepository;
 import com.nanacocoa.server.payment.repository.PaymentRepository;
 import com.nanacocoa.server.payment.service.PaymentTransactionalService.ApprovalWork;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,6 +26,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.function.Supplier;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -46,6 +49,7 @@ class PaymentRecoveryServiceTest {
 	private TossPaymentsClient tossPaymentsClient;
 
 	private PaymentRecoveryService recoveryService;
+	private SimpleMeterRegistry meters;
 
 	@BeforeEach
 	void setUp() {
@@ -55,12 +59,14 @@ class PaymentRecoveryServiceTest {
 				return action.get();
 			}
 		};
+		meters = new SimpleMeterRegistry();
 		recoveryService = new PaymentRecoveryService(
 				paymentRepository,
 				cancellationRepository,
 				transactionalService,
 				directLock,
 				tossPaymentsClient,
+				new PaymentRecoveryMetrics(meters),
 				Duration.ofMinutes(11)
 		);
 	}
@@ -156,6 +162,20 @@ class PaymentRecoveryServiceTest {
 		verify(transactionalService, times(2))
 				.requestCompensation(eq(10L), eq("PG_PAYMENT_MISMATCH"), any());
 		verify(transactionalService, never()).failApproval(any(), any(), any());
+	}
+
+	@Test
+	void recordsUnexpectedFailureAndPropagatesOriginalException() {
+		var work = work(LocalDateTime.now());
+		var failure = new IllegalStateException("synthetic failure");
+		when(transactionalService.getRecoveryApproval(10L)).thenReturn(work);
+		when(tossPaymentsClient.findByOrderId(work.orderId())).thenThrow(failure);
+
+		assertThatThrownBy(() -> recoveryService.reconcileOneApproval(10L, work.orderId())).isSameAs(failure);
+
+		assertThat(meters.get("nanacocoa.payment.recovery")
+				.tags("kind", "APPROVAL_VERIFICATION", "source", "MANUAL", "result", "INTERNAL_ERROR")
+				.timer().count()).isEqualTo(1);
 	}
 
 	private Payment recoverablePayment(Long paymentId, String orderId) {

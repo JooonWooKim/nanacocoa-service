@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | 상태 | 기술 개발·검증 우선 · 판매자 운영 기준 협의는 후순위 대기(실제 출시 전 필수) |
-| 기준일 | 2026-12-05 확인한 원격 `main` `fafee8af2a81589438e793f6af719ff1e4ca44a4` · [PR #86](https://github.com/JooonWooKim/nanacocoa-service/pull/86) 병합 |
+| 기준일 | 2026-12-05 확인한 원격 `main` `77a947e4f98d052794bbe6638fa7e6acfe939203` · [PR #90](https://github.com/JooonWooKim/nanacocoa-service/pull/90) 병합 |
 | 대상 | 구매 회원, 배송·환불 운영자, 출시 승인 담당자 |
 | 배송 운영 UI 기준 | [이슈 #79](https://github.com/JooonWooKim/nanacocoa-service/issues/79) · [PR #81](https://github.com/JooonWooKim/nanacocoa-service/pull/81)로 `main` 반영 (`e377995`) |
 | FAQ UI 기준 | [이슈 #75](https://github.com/JooonWooKim/nanacocoa-service/issues/75) · [PR #76](https://github.com/JooonWooKim/nanacocoa-service/pull/76)로 `main` 반영 (`bcf77f1`) |
@@ -26,7 +26,8 @@
 | OPS-MYSQL-ISOLATION | P0 · main 반영 및 격리 검증 완료 | [기본 Compose MySQL 포트 격리](mysql-port-isolation-prd.md) | [이슈 #73](https://github.com/JooonWooKim/nanacocoa-service/issues/73) · 기본·디버그 전환 및 합성 데이터 보존 PASS · [PR #74](https://github.com/JooonWooKim/nanacocoa-service/pull/74) 병합 | 배포 대상 구성 적용 |
 | OPS-MYSQL-QUALITY | P0 · main 반영 완료 | [격리 MySQL 8.4 품질 검사](mysql-quality-gate-prd.md) | [이슈 #54](https://github.com/JooonWooKim/nanacocoa-service/issues/54), `feature/54` · [PR #55](https://github.com/JooonWooKim/nanacocoa-service/pull/55)로 준비 문서 main 반영. MySQL 8.4.10에서 이행·JPA·주문·재고·결제 67개 검증 | [PR #56](https://github.com/JooonWooKim/nanacocoa-service/pull/56) 병합. H2·MySQL GitHub PR 검사 통과 |
 | OPS-ORDER-PAYMENT-OBS | P0 · main 반영 완료 | [주문·결제 장애 추적](order-payment-observability-prd.md) | [이슈 #57](https://github.com/JooonWooKim/nanacocoa-service/issues/57), `feature/57` · 요청 번호, 오류 화면과 로그 연결, 자동 복구 식별, 비식별 해결 자료와 권장 테스트 | [PR #58](https://github.com/JooonWooKim/nanacocoa-service/pull/58) 병합 `c1def14` · H2·MySQL PR 검사 통과. 배포 대상 인수 대기. Slack 접수·회신은 아래 후속 작업에서 추적 |
-| OPS-PAYMENT-SUMMARY | P0 운영 후속 · 로컬 구현 및 기술 검증 완료 / main 반영 대기 | [미확정 결제·환불 현황 요약](payment-operations-summary-prd.md) | [이슈 #89](https://github.com/JooonWooKim/nanacocoa-service/issues/89) · `feature/89` · 복구 시각별 전체 건수와 지연, 해당 거래 목록 연결. Java 279개·격리 MySQL 14개·HTTP·Chrome PASS | 변경 검토와 병합, 배포 대상의 운영 확인 |
+| OPS-PAYMENT-SUMMARY | P0 운영 후속 · 구현 및 기술 검증 완료 · main 반영 | [미확정 결제·환불 현황 요약](payment-operations-summary-prd.md) | [이슈 #89](https://github.com/JooonWooKim/nanacocoa-service/issues/89) · [PR #90](https://github.com/JooonWooKim/nanacocoa-service/pull/90) 병합 · 복구 시각별 전체 건수와 지연, 해당 거래 목록 연결. Java 279개·격리 MySQL 14개·HTTP·Chrome PASS | 배포 대상의 현황 표시와 조회 성능 확인 |
+| OPS-PAYMENT-RECOVERY-METRICS | P0 운영 후속 · 로컬 구현 및 기술 검증 완료 / main 반영 대기 | [미확정 결제·환불 복구 결과 지표](payment-recovery-metrics-prd.md) | [이슈 #91](https://github.com/JooonWooKim/nanacocoa-service/issues/91) · `feature/91` · 유형·실행 경로·결과별 복구 횟수와 소요 시간. Java 281개·격리 MySQL 70개 PASS | 변경 검토와 병합, 배포 대상의 내부 수집 인수 |
 | OPS-SLACK-INCIDENT | P1 · 모의 구현 · main 반영 완료 | [Slack 장애 접수와 해결 자료 회신](slack-incident-intake-prd.md) | [이슈 #59](https://github.com/JooonWooKim/nanacocoa-service/issues/59) · `feature/59` · 서명·권한 확인, 중복 없는 접수, 기존 해결 자료를 원래 스레드로 회신 | HTTP·작업자 12개 검증. [PR #60](https://github.com/JooonWooKim/nanacocoa-service/pull/60) 병합 · H2·MySQL PR 검사 통과. 실제 Slack 연결·운영 인수 대기 |
 | OPS-SLACK-REPLY-PILOT | P1 · main 반영 완료 / 실제 인수 BLOCKED | [장애 자료 실제 Slack 회신 파일럿](slack-incident-reply-pilot-prd.md) | [이슈 #65](https://github.com/JooonWooKim/nanacocoa-service/issues/65) · 고정 합성 승인 미확정 사례와 모의 HTTP 10개 통과 · [PR #66](https://github.com/JooonWooKim/nanacocoa-service/pull/66) 병합 | 승인된 테스트 설정 확보와 실제 테스트 회신 |
 | OPS-INCIDENT-ANALYSIS | P1 · 모의 구현 · main 반영 완료 | [주문·결제 AI 장애 분석](incident-analysis-prd.md) | [이슈 #61](https://github.com/JooonWooKim/nanacocoa-service/issues/61) · `feature/61` · 모의 모델로 근거가 연결된 원인 후보·다음 확인 절차 출력 | 세 장애 유형과 계약·한도 집중 검사 9개 통과. [PR #62](https://github.com/JooonWooKim/nanacocoa-service/pull/62) 병합 · H2·MySQL PR 검사 통과. 실제 모델·운영 인수 대기 |
@@ -60,7 +61,9 @@
 7. 판매자와 협의할 수 있게 되면 아래 후순위 운영 작업을 재개한다. 확정한 조건을 문서·서버 설정과 대조하고 실제 데이터 등록, 전체 인스턴스 배포·최종 운영 검증을 거쳐 출시한다. 승인·설정 전에는 신규 가입·RETURN 신규 신청/처리·실거래를 활성화하지 않는다.
 8. [이슈 #85](https://github.com/JooonWooKim/nanacocoa-service/issues/85)의 FAQ 초안 편집과 미리보기는 [PR #86](https://github.com/JooonWooKim/nanacocoa-service/pull/86)로 main에 반영됐다. 검토용 파일을 내보낼 수 있고, 공개 FAQ는 검토 후 배포한 카탈로그를 계속 사용한다. 운영 인수는 남아 있다.
 
-[이슈 #89](https://github.com/JooonWooKim/nanacocoa-service/issues/89)의 결제·환불 현황 요약을 `feature/89`에서 구현·검증했다. 기존 개별 복구 화면에서 전체 미확정 건수, 최장 지연과 대상 목록을 확인할 수 있다. 검토·병합과 배포 대상 인수가 남아 있다.
+[이슈 #89](https://github.com/JooonWooKim/nanacocoa-service/issues/89)의 결제·환불 현황 요약을 `feature/89`에서 구현·검증했다. 기존 개별 복구 화면에서 전체 미확정 건수, 최장 지연과 대상 목록을 확인할 수 있다. [PR #90](https://github.com/JooonWooKim/nanacocoa-service/pull/90)으로 `main`에 반영했다. 배포 대상 환경에서 현황 표시와 조회 성능 확인이 남아 있다.
+
+[이슈 #91](https://github.com/JooonWooKim/nanacocoa-service/issues/91)의 복구 결과 지표를 `feature/91`에서 구현·검증했다. 결제 운영 화면의 현재 대기 현황과 함께 로컬 JMX에서 복구 처리량·결과·소요 시간을 확인한다. 배포 대상의 내부 수집 인수는 남아 있다.
 
 [기본 Compose MySQL 포트 격리](mysql-port-isolation-prd.md)는 배포 적용 시 기본 구성의 MySQL 호스트 게시를 제거한다. 배포 대상의 구성 적용과 접근 확인은 운영 인수에서 추적한다.
 

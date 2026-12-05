@@ -203,6 +203,9 @@ DTO는 키·개인정보·외부 오류 원문을 제외한다. 조회는 PG를 
 요청을 409로 보류한다. PG 호출 중 DB 트랜잭션을 유지하지 않는다. 승인·취소·보상
 완료는 결제 키·주문 번호·금액 검증 후 기존 트랜잭션과 재고 흐름을 따른다.
 [미확정 결제·환불 운영 PRD](docs/product-specs/payment-operations-prd.md).
+복구 시도는 주문 락과 재시도 시각 검사를 통과한 뒤 Micrometer 타이머로 기록한다.
+지표는 작업 종류·실행 경로·결과로 구분하며, 운영자는 명시적으로 활성화한 로컬 JMX에서 조회한다.
+[복구 결과 지표 PRD](docs/product-specs/payment-recovery-metrics-prd.md).
 
 ## 재고·품절 및 주문 만료
 
