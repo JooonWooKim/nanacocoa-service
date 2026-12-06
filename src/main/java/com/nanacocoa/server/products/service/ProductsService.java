@@ -13,6 +13,7 @@ import com.nanacocoa.server.products.dto.response.ProductsResponse;
 import com.nanacocoa.server.products.dto.response.InventoryResponse;
 import com.nanacocoa.server.products.dto.response.InventoryAdjustmentResponse;
 import com.nanacocoa.server.products.dto.response.InventoryActivationCandidate;
+import com.nanacocoa.server.products.dto.response.InventoryAcceptanceReconcileResponse;
 import com.nanacocoa.server.products.dto.response.InventoryCsvReconcileResponse;
 import com.nanacocoa.server.products.dto.response.InventoryCsvReconcileResponse.Reason;
 import com.nanacocoa.server.products.dto.response.InventoryCsvReconcileResponse.Status;
@@ -33,6 +34,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -58,6 +60,7 @@ import static com.nanacocoa.server.common.exception.ErrorCode.NOT_FOUND_PRODUCTS
 public class ProductsService {
 	private static final int MAX_INVENTORY_CSV_FIELD_LENGTH = 64;
 	private static final Pattern INVENTORY_CSV_INTEGER = Pattern.compile("[0-9]+");
+	private static final Set<String> INVENTORY_AVAILABILITY = Set.of("ON_SALE", "SOLD_OUT", "STOPPED");
 
 	private final ProductsRepository productsRepository;
 	private final MemberRepository memberRepository;
@@ -135,7 +138,7 @@ public class ProductsService {
 			UserDetailsImpl userDetails) {
 		requireInventoryAdmin(userDetails);
 		String term = inventorySearchTerm(query, page, size);
-		if (availability != null && !Set.of("ON_SALE", "SOLD_OUT", "STOPPED").contains(availability)) {
+		if (availability != null && !INVENTORY_AVAILABILITY.contains(availability)) {
 			throw new NanacocoaException(INVALID_REQUEST);
 		}
 		var result = productsRepository.searchInventory(term, availability, PageRequest.of(page, size))
@@ -181,6 +184,36 @@ public class ProductsService {
 	public InventoryCsvReconcileResponse reconcileInventoryCsv(InventoryCsvReconcileRequest request,
 			UserDetailsImpl userDetails) {
 		requireInventoryAdmin(userDetails);
+		var batch = loadInventoryCsv(request, false);
+		var counts = new EnumMap<Status, Integer>(Status.class);
+		for (Status status : Status.values()) counts.put(status, 0);
+		var results = new ArrayList<InventoryCsvReconcileResponse.Row>(batch.rows().size());
+		for (var row : batch.rows()) {
+			var result = inventoryCsvResult(row, batch);
+			counts.merge(result.status(), 1, Integer::sum);
+			results.add(result);
+		}
+		return new InventoryCsvReconcileResponse(results, counts);
+	}
+
+	@Transactional(readOnly = true, isolation = Isolation.READ_COMMITTED)
+	public InventoryAcceptanceReconcileResponse reconcileInventoryAcceptance(InventoryCsvReconcileRequest request,
+			UserDetailsImpl userDetails) {
+		requireInventoryAdmin(userDetails);
+		var batch = loadInventoryCsv(request, true);
+		Instant checkedAt = Instant.now();
+		var counts = new EnumMap<InventoryAcceptanceReconcileResponse.Status, Integer>(InventoryAcceptanceReconcileResponse.Status.class);
+		for (var status : InventoryAcceptanceReconcileResponse.Status.values()) counts.put(status, 0);
+		var results = new ArrayList<InventoryAcceptanceReconcileResponse.Row>(batch.rows().size());
+		for (var row : batch.rows()) {
+			var result = inventoryAcceptanceResult(row, batch);
+			counts.merge(result.status(), 1, Integer::sum);
+			results.add(result);
+		}
+		return new InventoryAcceptanceReconcileResponse(checkedAt, results, counts);
+	}
+
+	private InventoryCsvBatch loadInventoryCsv(InventoryCsvReconcileRequest request, boolean checkAvailability) {
 		var lineNumbers = new HashSet<Integer>();
 		var occurrences = new HashMap<Long, Integer>();
 		var rows = new ArrayList<InventoryCsvRow>(request.rows().size());
@@ -192,34 +225,33 @@ public class ProductsService {
 			}
 			Long productId = inventoryCsvNumber(row.productId(), 1, Long.MAX_VALUE);
 			Long quantity = inventoryCsvNumber(row.stockQuantity(), 0, UpdateInventoryRequest.MAX_STOCK_QUANTITY);
-			rows.add(new InventoryCsvRow(line.intValue(), productId, quantity));
+			String availability = checkAvailability ? inventoryCsvText(row.expectedAvailability()) : null;
+			if (availability != null && !INVENTORY_AVAILABILITY.contains(availability)) availability = null;
+			rows.add(new InventoryCsvRow(line.intValue(), productId, quantity, availability));
 			if (productId != null) occurrences.merge(productId, 1, Integer::sum);
 		}
 
 		var ids = rows.stream().filter(row -> row.productId() != null && row.stockQuantity() != null
-			&& occurrences.get(row.productId()) == 1).map(InventoryCsvRow::productId).toList();
+			&& occurrences.get(row.productId()) == 1 && (!checkAvailability || row.acceptanceError() == null))
+			.map(InventoryCsvRow::productId).toList();
 		Map<Long, Products> currentProducts = ids.isEmpty() ? Map.of() : productsRepository.findAllById(ids).stream()
 			.collect(Collectors.toMap(Products::getId, product -> product));
 
-		var counts = new EnumMap<Status, Integer>(Status.class);
-		for (Status status : Status.values()) counts.put(status, 0);
 		rows.sort(Comparator.comparingInt(InventoryCsvRow::rowNumber));
-		var results = new ArrayList<InventoryCsvReconcileResponse.Row>(rows.size());
-		for (var row : rows) {
-			var result = inventoryCsvResult(row, occurrences, currentProducts);
-			counts.merge(result.status(), 1, Integer::sum);
-			results.add(result);
-		}
-		return new InventoryCsvReconcileResponse(results, counts);
+		return new InventoryCsvBatch(rows, occurrences, currentProducts);
 	}
 
-	private static Long inventoryCsvNumber(JsonNode field, long min, long max) {
+	private static String inventoryCsvText(JsonNode field) {
 		if (field == null || field.isNull()) return null;
 		if (!field.isTextual() || field.textValue().length() > MAX_INVENTORY_CSV_FIELD_LENGTH) {
 			throw new NanacocoaException(INVALID_REQUEST);
 		}
-		String text = field.textValue().strip();
-		if (!INVENTORY_CSV_INTEGER.matcher(text).matches()) return null;
+		return field.textValue().strip();
+	}
+
+	private static Long inventoryCsvNumber(JsonNode field, long min, long max) {
+		String text = inventoryCsvText(field);
+		if (text == null || !INVENTORY_CSV_INTEGER.matcher(text).matches()) return null;
 		try {
 			long value = Long.parseLong(text);
 			return value >= min && value <= max ? value : null;
@@ -228,18 +260,44 @@ public class ProductsService {
 		}
 	}
 
-	private static InventoryCsvReconcileResponse.Row inventoryCsvResult(InventoryCsvRow row,
-			Map<Long, Integer> occurrences, Map<Long, Products> currentProducts) {
+	private static InventoryCsvReconcileResponse.Row inventoryCsvResult(InventoryCsvRow row, InventoryCsvBatch batch) {
 		Long productId = row.productId();
 		if (productId == null) return row.result(Status.INVALID_FIELDS, Reason.INVALID_PRODUCT_ID, null);
-		if (occurrences.get(productId) > 1) return row.result(Status.DUPLICATE_PRODUCT, null, null);
+		if (batch.isDuplicate(productId)) return row.result(Status.DUPLICATE_PRODUCT, null, null);
 		if (row.stockQuantity() == null) return row.result(Status.INVALID_FIELDS, Reason.INVALID_STOCK_QUANTITY, null);
-		Products current = currentProducts.get(productId);
+		Products current = batch.currentProducts().get(productId);
 		if (current == null) return row.result(Status.PRODUCT_NOT_FOUND, null, null);
 		return row.result(row.stockQuantity() == current.getStockQuantity() ? Status.MATCHED : Status.MISMATCHED, null, current);
 	}
 
-	private record InventoryCsvRow(int rowNumber, Long productId, Long stockQuantity) {
+	private static InventoryAcceptanceReconcileResponse.Row inventoryAcceptanceResult(InventoryCsvRow row, InventoryCsvBatch batch) {
+		if (batch.isDuplicate(row.productId())) {
+			return row.acceptanceResult(InventoryAcceptanceReconcileResponse.Status.DUPLICATE_PRODUCT, null, null);
+		}
+		var error = row.acceptanceError();
+		if (error != null) return row.acceptanceResult(InventoryAcceptanceReconcileResponse.Status.INVALID_FIELDS, error, null);
+		Products current = batch.currentProducts().get(row.productId());
+		if (current == null) return row.acceptanceResult(InventoryAcceptanceReconcileResponse.Status.PRODUCT_NOT_FOUND, null, null);
+		boolean stockMatches = row.stockQuantity() == current.getStockQuantity();
+		boolean stateMatches = row.expectedAvailability().equals(current.getAvailability());
+		if (stockMatches) {
+			var status = stateMatches ? InventoryAcceptanceReconcileResponse.Status.MATCHED
+				: InventoryAcceptanceReconcileResponse.Status.AVAILABILITY_MISMATCH;
+			return row.acceptanceResult(status, null, current);
+		}
+		var status = stateMatches ? InventoryAcceptanceReconcileResponse.Status.STOCK_MISMATCH
+			: InventoryAcceptanceReconcileResponse.Status.STOCK_AND_AVAILABILITY_MISMATCH;
+		return row.acceptanceResult(status, null, current);
+	}
+
+	private record InventoryCsvBatch(List<InventoryCsvRow> rows, Map<Long, Integer> occurrences,
+			Map<Long, Products> currentProducts) {
+		boolean isDuplicate(Long productId) {
+			return productId != null && occurrences.get(productId) > 1;
+		}
+	}
+
+	private record InventoryCsvRow(int rowNumber, Long productId, Long stockQuantity, String expectedAvailability) {
 		InventoryCsvReconcileResponse.Row result(Status status, Reason reason, Products product) {
 			Long current = product == null ? null : product.getStockQuantity();
 			Long difference = current == null ? null : stockQuantity - current;
@@ -247,6 +305,24 @@ public class ProductsService {
 			return new InventoryCsvReconcileResponse.Row(rowNumber, productId == null ? null : productId.toString(),
 				stockQuantity, current, difference, status, reason,
 				mismatch ? Long.toString(product.getStockVersion()) : null, mismatch ? product.getSaleStatus() : null);
+		}
+
+		InventoryAcceptanceReconcileResponse.Reason acceptanceError() {
+			if (productId == null) return InventoryAcceptanceReconcileResponse.Reason.INVALID_PRODUCT_ID;
+			if (stockQuantity == null) return InventoryAcceptanceReconcileResponse.Reason.INVALID_STOCK_QUANTITY;
+			if (expectedAvailability == null) return InventoryAcceptanceReconcileResponse.Reason.INVALID_EXPECTED_AVAILABILITY;
+			if (("ON_SALE".equals(expectedAvailability) && stockQuantity == 0)
+					|| ("SOLD_OUT".equals(expectedAvailability) && stockQuantity > 0)) {
+				return InventoryAcceptanceReconcileResponse.Reason.INCONSISTENT_EXPECTATION;
+			}
+			return null;
+		}
+
+		InventoryAcceptanceReconcileResponse.Row acceptanceResult(InventoryAcceptanceReconcileResponse.Status status,
+				InventoryAcceptanceReconcileResponse.Reason reason, Products current) {
+			return new InventoryAcceptanceReconcileResponse.Row(rowNumber, productId == null ? null : productId.toString(),
+				stockQuantity, expectedAvailability, current == null ? null : current.getStockQuantity(),
+				current == null ? null : current.getAvailability(), status, reason);
 		}
 	}
 
