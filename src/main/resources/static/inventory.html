@@ -84,6 +84,26 @@
 </form>
 </dialog>
 </section>
+<section class="inventory-card inventory-acceptance" aria-labelledby="inventory-acceptance-title" data-inventory-acceptance>
+<h2 id="inventory-acceptance-title">재고·판매 상태 인수 대조</h2>
+<p id="inventory-acceptance-help">UTF-8 CSV · productId, stockQuantity, expectedAvailability · 최대 64 KiB, 100행. 기대 상태는 ON_SALE(판매 중), SOLD_OUT(품절), STOPPED(판매 중지) 중 하나입니다.</p>
+<form>
+<label for="inventory-acceptance-file">인수 대조 CSV 파일</label>
+<input id="inventory-acceptance-file" type="file" accept=".csv,text/csv" required aria-describedby="inventory-acceptance-help">
+<button type="submit">수량·판매 상태 대조</button>
+</form>
+<p role="status" data-acceptance-message></p>
+<div data-acceptance-output hidden>
+<p>서버 조회 시각(UTC) <time></time></p>
+<div class="inventory-acceptance-results" role="region" aria-label="행별 인수 대조 결과" tabindex="0">
+<table>
+<thead><tr><th scope="col">파일 행</th><th scope="col">상품 ID</th><th scope="col">기대 수량</th><th scope="col">시스템 수량</th><th scope="col">기대 상태</th><th scope="col">공개 판매 상태</th><th scope="col">판정</th></tr></thead>
+<tbody></tbody>
+</table>
+</div>
+<button type="button" data-acceptance-download disabled>인수 결과 JSON 내려받기</button>
+</div>
+</section>
 <form class="inventory-card" data-inventory-search>
 <label>상품명 <input type="search" name="q" maxlength="255"></label>
 <label>판매 상태
@@ -126,6 +146,7 @@
 <script src="inventory-change.js"></script>
 <script src="inventory-csv.js"></script>
 <script src="inventory-sale-activation.js"></script>
+<script src="inventory-acceptance.js"></script>
 <script src="script.js"></script>
 <script src="product-category-admin.js"></script>
 </body></html>

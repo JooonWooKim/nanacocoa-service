@@ -40,6 +40,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.*;
@@ -761,6 +762,112 @@ class InventoryIntegrationTest {
         mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.rows[1].currentStockQuantity").value("6"))
             .andExpect(jsonPath("$.data.rows[1].status").value("MATCHED"));
+    }
+
+    @Test void inventoryAcceptanceReconcileReportsBothValuesWithoutChangingInventory() throws Exception {
+        var matched = product(0);
+        var stockMismatch = product(5);
+        var stateMismatch = product(3);
+        var stopped = stopSale(stateMismatch);
+        var bothMismatch = product(6);
+        var duplicate = product(9);
+        var checkedProducts = List.of(matched, stockMismatch, stateMismatch, bothMismatch, duplicate);
+        var before = checkedProducts.stream().map(item -> InventoryResponse.from(products.findById(item.getId()).orElseThrow())).toList();
+        var histories = checkedProducts.stream().map(item -> productsService.inventoryHistory(item.getId(), 0, 20, admin)).toList();
+        String path = "/api/products/inventory/acceptance-reconcile";
+        String invalidText = "invalid-availability-text";
+        var rows = List.of(
+            acceptanceRow(5, bothMismatch.getId().toString(), "4", "STOPPED"),
+            acceptanceRow(2, matched.getId().toString(), "0", "SOLD_OUT"),
+            acceptanceRow(3, stockMismatch.getId().toString(), "4", "ON_SALE"),
+            acceptanceRow(4, stateMismatch.getId().toString(), "3", "ON_SALE"),
+            acceptanceRow(6, Long.toString(Long.MAX_VALUE), "0", "STOPPED"),
+            acceptanceRow(7, duplicate.getId().toString(), "9", "ON_SALE"),
+            acceptanceRow(8, "00" + duplicate.getId(), "9", invalidText),
+            acceptanceRow(9, "9223372036854775808", "0", "STOPPED"),
+            acceptanceRow(10, Long.toString(Long.MAX_VALUE - 1), "0", "ON_SALE"),
+            acceptanceRow(11, Long.toString(Long.MAX_VALUE - 2), "2", "SOLD_OUT"),
+            acceptanceRow(12, Long.toString(Long.MAX_VALUE - 3), "0", invalidText),
+            acceptanceRow(13, Long.toString(Long.MAX_VALUE - 4), "1000000001", "STOPPED"));
+        String payload = json.writeValueAsString(Map.of("rows", rows));
+        var operator = session(admin);
+        Instant started = Instant.now();
+        var http = mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.data.rows[*].rowNumber").value(org.hamcrest.Matchers.contains(2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)))
+            .andExpect(jsonPath("$.data.counts.MATCHED").value(1))
+            .andExpect(jsonPath("$.data.counts.STOCK_MISMATCH").value(1))
+            .andExpect(jsonPath("$.data.counts.AVAILABILITY_MISMATCH").value(1))
+            .andExpect(jsonPath("$.data.counts.STOCK_AND_AVAILABILITY_MISMATCH").value(1))
+            .andExpect(jsonPath("$.data.counts.PRODUCT_NOT_FOUND").value(1))
+            .andExpect(jsonPath("$.data.counts.DUPLICATE_PRODUCT").value(2))
+            .andExpect(jsonPath("$.data.counts.INVALID_FIELDS").value(5))
+            .andExpect(jsonPath("$.data.rows[0].currentAvailability").value("SOLD_OUT"))
+            .andExpect(jsonPath("$.data.rows[1].stockQuantity").value("4"))
+            .andExpect(jsonPath("$.data.rows[1].currentStockQuantity").value("5"))
+            .andExpect(jsonPath("$.data.rows[2].expectedAvailability").value("ON_SALE"))
+            .andExpect(jsonPath("$.data.rows[2].currentAvailability").value("STOPPED"))
+            .andExpect(jsonPath("$.data.rows[4].productId").value(Long.toString(Long.MAX_VALUE)))
+            .andExpect(jsonPath("$.data.rows[4].currentStockQuantity").doesNotExist())
+            .andExpect(jsonPath("$.data.rows[6].productId").value(duplicate.getId().toString()))
+            .andExpect(jsonPath("$.data.rows[6].status").value("DUPLICATE_PRODUCT"))
+            .andExpect(jsonPath("$.data.rows[7].reason").value("INVALID_PRODUCT_ID"))
+            .andExpect(jsonPath("$.data.rows[8].reason").value("INCONSISTENT_EXPECTATION"))
+            .andExpect(jsonPath("$.data.rows[9].reason").value("INCONSISTENT_EXPECTATION"))
+            .andExpect(jsonPath("$.data.rows[10].reason").value("INVALID_EXPECTED_AVAILABILITY"))
+            .andExpect(jsonPath("$.data.rows[11].reason").value("INVALID_STOCK_QUANTITY"))
+            .andReturn().getResponse();
+        String response = http.getContentAsString();
+        Instant checkedAt = Instant.parse(json.readTree(response).path("data").path("checkedAt").asText());
+        assertThat(checkedAt).isBetween(started, Instant.now());
+        assertThat(response).doesNotContain(invalidText, "9223372036854775808", "1000000001", admin.getUsername());
+        assertThat(checkedProducts.stream().map(item -> InventoryResponse.from(products.findById(item.getId()).orElseThrow())).toList())
+            .isEqualTo(before);
+        assertThat(checkedProducts.stream().map(item -> productsService.inventoryHistory(item.getId(), 0, 20, admin)).toList())
+            .isEqualTo(histories);
+
+        productsService.updateInventory(stateMismatch.getId(), new UpdateInventoryRequest(2L, SaleStatus.ON_SALE, stopped.stockVersion()), admin);
+        mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.rows[2].currentAvailability").value("ON_SALE"))
+            .andExpect(jsonPath("$.data.rows[2].currentStockQuantity").value("2"))
+            .andExpect(jsonPath("$.data.rows[2].status").value("STOCK_MISMATCH"));
+    }
+
+    @Test void inventoryAcceptanceReconcileRequiresCurrentAdminAndCsrf() throws Exception {
+        String path = "/api/products/inventory/acceptance-reconcile";
+        String payload = json.writeValueAsString(Map.of("rows", List.of(acceptanceRow(2, "1", "0", "STOPPED"))));
+        var operator = session(admin);
+        mvc.perform(post(path).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.data").doesNotExist());
+        mvc.perform(post(path).session(session(buyer)).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.data").doesNotExist());
+        mvc.perform(get("/api/auth/csrf").session(operator)).andExpect(status().isOk());
+        mvc.perform(post(path).session(operator).header("X-CSRF-TOKEN", "bad").contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CSRF_INVALID"));
+        jdbc.update("update members set is_admin = false where email = ?", admin.getUsername());
+        mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    @Test void inventoryAcceptanceReconcileEnforcesRequestShapeAndLimits() throws Exception {
+        String path = "/api/products/inventory/acceptance-reconcile";
+        var operator = session(admin);
+        var rows = java.util.stream.IntStream.rangeClosed(2, 102).mapToObj(line -> acceptanceRow(line, "", "", "")).toList();
+        var invalidRowSets = List.of(List.of(acceptanceRow(1, "1", "0", "STOPPED")),
+            List.of(acceptanceRow(2, "1", "0", "STOPPED"), acceptanceRow(2, "2", "0", "STOPPED")),
+            List.of(acceptanceRow(2, "1", "0", "X".repeat(65))), List.of(acceptanceRow(2, "1", "0", false)), rows);
+        for (var invalidRows : invalidRowSets) {
+            mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(Map.of("rows", invalidRows))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON_01"));
+        }
+        mvc.perform(post(path).session(operator).with(csrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("rows", rows.subList(0, 100)))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.counts.INVALID_FIELDS").value(100));
+    }
+
+    private static Map<String, Object> acceptanceRow(int line, String id, String stock, Object expectedAvailability) {
+        return Map.of("rowNumber", line, "productId", id, "stockQuantity", stock, "expectedAvailability", expectedAvailability);
     }
 
     @Test void inventoryCsvAdjustmentReusesSnapshotVersionAndKeepsStockHistory() throws Exception {

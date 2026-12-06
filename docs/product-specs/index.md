@@ -75,6 +75,7 @@
 - [운영자 실재고 CSV 대조 PRD](inventory-csv-reconcile-prd.md)는 실사 후 확정한 판매 가능 수량의 행별 비교, 권한과 인수 기준을 정의합니다.
 - [운영자 실재고 CSV 선택 조정 PRD](inventory-csv-adjustment-prd.md)는 차이 행 선택, 재고 버전 검사 및 행별 저장 결과의 인수 기준을 정의합니다.
 - [운영자 판매 활성화 대상 점검 및 선택 적용 PRD](inventory-sale-activation-prd.md)는 판매 가능 수량이 있는 판매 중지 상품을 고르고 활성화하는 범위와 인수 기준을 정의합니다.
+- [운영자 재고·판매 상태 출시 인수 대조 PRD](inventory-acceptance-reconcile-prd.md)는 인수 목록의 기대 수량·공개 판매 상태와 시스템 값을 대조하고 결과를 보관하는 범위를 정의합니다.
 - [운영자 재고 점검 목록 PRD](inventory-review-prd.md)는 상품명·판매 상태 검색, 페이지 이동과 재고 수정 인수 기준을 정의합니다.
 - [격리 MySQL 8.4 품질 검사 PRD](mysql-quality-gate-prd.md)는 [이슈 #54](https://github.com/JooonWooKim/nanacocoa-service/issues/54)의 로컬·GitHub 공통 실행, 이행·JPA 및 주문·재고·결제 테스트와 실패 증거 기준을 정의합니다. [PR #56](https://github.com/JooonWooKim/nanacocoa-service/pull/56)으로 main에 반영했고 병합 후 H2·MySQL 검사를 통과했습니다.
 - [기본 Compose MySQL 포트 격리 PRD](mysql-port-isolation-prd.md)는 [이슈 #73](https://github.com/JooonWooKim/nanacocoa-service/issues/73)의 기본 내부망, 로컬 디버그 오버레이와 데이터 보존 기준을 정의합니다.

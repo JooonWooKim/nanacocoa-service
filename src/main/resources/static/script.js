@@ -2705,6 +2705,7 @@ async function initInventoryPage() {
     latestRequest++;
     const csvInterrupted = clearInventoryCsv?.();
     const activationInterrupted = saleActivation?.clear();
+    clearInventoryAcceptance?.();
     closeInventoryHistory();
     historyButtons.clear();
     grid.replaceChildren();
@@ -2719,6 +2720,8 @@ async function initInventoryPage() {
   const clearInventoryCsv = window.initInventoryCsv?.(page.querySelector("[data-inventory-csv]"), handleInventoryDenial, refreshInventoryDetails);
   const saleActivation = window.initInventorySaleActivation?.(page.querySelector("[data-inventory-activation]"),
     handleInventoryDenial, refreshInventoryDetails);
+  const clearInventoryAcceptance = window.initInventoryAcceptance?.(page.querySelector("[data-inventory-acceptance]"),
+    handleInventoryDenial);
 
   async function loadInventory(index = pageIndex) {
     if (content.hidden) return;

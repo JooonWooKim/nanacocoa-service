@@ -11,6 +11,7 @@ import com.nanacocoa.server.products.dto.response.ProductsResponse;
 import com.nanacocoa.server.products.dto.response.InventoryResponse;
 import com.nanacocoa.server.products.dto.response.InventoryAdjustmentResponse;
 import com.nanacocoa.server.products.dto.response.InventoryActivationCandidate;
+import com.nanacocoa.server.products.dto.response.InventoryAcceptanceReconcileResponse;
 import com.nanacocoa.server.products.dto.response.InventoryCsvReconcileResponse;
 import com.nanacocoa.server.products.service.ProductsService;
 import jakarta.validation.Valid;
@@ -109,6 +110,14 @@ public class ProductsController {
 			@AuthenticationPrincipal UserDetailsImpl userDetails) {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new SuccessMessage<>("실재고대조성공",
 			productsService.reconcileInventoryCsv(request, userDetails)));
+	}
+
+	@PostMapping(value = "/inventory/acceptance-reconcile", consumes = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<SuccessMessage<InventoryAcceptanceReconcileResponse>> reconcileInventoryAcceptance(
+			@Valid @RequestBody InventoryCsvReconcileRequest request,
+			@AuthenticationPrincipal UserDetailsImpl userDetails) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new SuccessMessage<>("재고판매인수대조성공",
+			productsService.reconcileInventoryAcceptance(request, userDetails)));
 	}
 
 	@GetMapping({"", "/"})

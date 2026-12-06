@@ -18,11 +18,11 @@ function saveInventoryCsvRow(row, signal) {
   }, data => data?.stockQuantity === stockQuantity);
 }
 
-function parseInventoryCsv(text) {
+function parseInventoryCsv(text, columns = ["productId", "stockQuantity"]) {
   if (!text.trim()) throw new Error("파일에 대조할 재고 행을 입력해 주세요.");
-  const rows = parseCsvRows(text, ["productId", "stockQuantity"],
+  const rows = parseCsvRows(text, columns,
     "파일에 대조할 재고 행을 입력해 주세요.", "한 번에 최대 100행까지 대조할 수 있습니다.");
-  const oversized = rows.find(row => row.productId.length > 64 || row.stockQuantity.length > 64);
+  const oversized = rows.find(row => columns.some(column => row[column].length > 64));
   if (oversized) throw new Error(`${oversized.rowNumber}행의 열 값은 각각 최대 64자까지 입력할 수 있습니다.`);
   return rows;
 }
