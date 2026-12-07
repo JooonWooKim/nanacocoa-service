@@ -129,15 +129,15 @@ def validate_check(row, candidate, target):
     return check_result(check_id, status, "BASELINE_APPROVED" if status == "BASELINED" else "EVIDENCE_PASS")
 
 
-def validate_manifest(manifest):
+def evaluate_manifest(manifest, expected_candidate=None, expected_target=None):
     require_object(manifest, MANIFEST_FIELDS)
     validate_present(manifest, "schemaVersion", lambda value: type(value) is int and value == 1)
     validate_present(manifest, "candidateCommit", lambda value: matches(SHA, value))
     validate_present(manifest, "targetEnvironment",
                      lambda value: is_label(value) and value not in TECHNICAL_ENVIRONMENTS.values())
     validate_present(manifest, "checks", lambda value: isinstance(value, list))
-    candidate = manifest.get("candidateCommit")
-    target = manifest.get("targetEnvironment")
+    candidate = manifest.get("candidateCommit", expected_candidate)
+    target = manifest.get("targetEnvironment", expected_target)
     checked = {}
     missing_identity = False
     for row in manifest.get("checks", []):
@@ -153,12 +153,17 @@ def validate_manifest(manifest):
         checked[check_id] = result
     checks = [checked.get(check_id) or check_result(check_id, "BLOCKED", "MISSING_CHECK") for check_id in CHECK_IDS]
     if any(check["status"] == "FAIL" for check in checks):
-        return emit(1, "CHECK_FAILED", checks, candidate)
+        return 1, "CHECK_FAILED", checks
     if not MANIFEST_FIELDS <= manifest.keys() or missing_identity:
-        return emit(2, "MISSING_MANIFEST_FIELDS", checks, candidate)
+        return 2, "MISSING_MANIFEST_FIELDS", checks
     if any(check["status"] in {"BLOCKED", "SKIPPED"} for check in checks):
-        return emit(2, "CHECK_INCOMPLETE", checks, candidate)
-    return emit(0, "CHECKS_SATISFIED", checks, candidate)
+        return 2, "CHECK_INCOMPLETE", checks
+    return 0, "CHECKS_SATISFIED", checks
+
+
+def validate_manifest(manifest):
+    exit_code, reason, checks = evaluate_manifest(manifest)
+    return emit(exit_code, reason, checks, manifest.get("candidateCommit"))
 
 
 def emit(exit_code, reason, checks=None, candidate=None):
