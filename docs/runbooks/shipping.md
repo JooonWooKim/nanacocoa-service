@@ -37,6 +37,17 @@ shipping:
 출고가 보류됩니다. 출고 후에는 확정된 고객 문의 절차를 안내합니다.
 배송 처리는 재고나 환불 금액을 변경하지 않습니다.
 
+## 첫 판매 배송 안내 인수
+
+승인된 시험 주문에서 관리자의 출고 기록, 구매자 주문 상세의 배송 상태와 택배사·송장, 출고 알림의 주문 상세 연결을 같은 확인 시점에 대조합니다. 결제 증거와 같은 후보 SHA·운영 별칭·비식별 주문 참조를 사용합니다. 내부 확인 기록에서 판정에 필요한 값만 정리합니다.
+
+```sh
+./scripts/harness shipping-acceptance-check --input "$SHIPPING_SUMMARY" \
+  --candidate "$RELEASE_CANDIDATE_SHA" --target "$RELEASE_TARGET"
+```
+
+`PASS`(0)는 대조 항목 충족, `FAIL`(1)은 입력 오류나 불일치, `BLOCKED`(2)는 증거 미확보나 미확정을 뜻합니다. 담당자는 결과를 원본과 확인한 뒤 첫 판매 인수 기록에 첨부합니다. [배송 안내 증거 형식](../product-specs/first-sale-shipping-acceptance-check-prd.md)
+
 ## 송장 파일 사전검사
 
 배송 관리의 **출고 송장 CSV 사전검사**에서 UTF-8 파일을 선택합니다. 헤더는 `orderId,carrierCode,trackingNumber`이고, 파일 크기는 64 KiB, 데이터는 100행까지입니다. 송장 번호가 숫자로 변환되지 않도록 스프레드시트의 송장 열을 텍스트로 지정합니다. 사전검사 결과에서 주문 상세를 열어 출고 바로 전의 상태를 확인한 뒤 기존 방식으로 등록합니다.
