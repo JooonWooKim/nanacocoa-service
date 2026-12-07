@@ -3,14 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>All Products | nanacocoa</title>
+    <title>전체 상품 | nanacocoa</title>
     <meta
       name="description"
       content="nanacocoa의 전체 핸드메이드 도자기 제품 목록"
     />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="storefront.css" />
   </head>
-  <body class="product-discovery-page">
+  <body class="storefront product-discovery-page">
+    <a class="storefront-skip" href="#top">본문으로 건너뛰기</a>
     <header class="site-header" aria-label="상단 메뉴">
       <button class="icon-button menu-toggle" type="button" aria-label="메뉴 열기" aria-expanded="false" aria-controls="side-menu">
         <span class="menu-line"></span>
@@ -93,12 +95,12 @@
 
     <button class="menu-scrim" type="button" aria-label="메뉴 닫기" hidden></button>
 
-    <main class="products-page" id="top" data-products-page>
+    <main class="products-page" id="top" tabindex="-1" data-products-page>
       <section class="products-section" id="product-list" aria-labelledby="products-title">
-        <h1 id="products-title">제품</h1>
+        <h1 id="products-title">전체 상품</h1>
         <nav class="product-categories" aria-label="제품 카테고리" data-discovery-categories></nav>
         <div class="product-list-meta">
-          <p class="product-total" data-discovery-count hidden><strong data-products-total></strong> items</p>
+          <p class="product-total" data-discovery-count hidden>상품 <strong data-products-total></strong>개</p>
           <label class="product-sort">
             <span class="visually-hidden">상품 정렬</span>
             <select name="sort" data-discovery-sort>

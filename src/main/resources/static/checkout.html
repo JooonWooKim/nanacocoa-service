@@ -7,8 +7,10 @@
     <meta name="description" content="nanacocoa 주문 정보 입력 및 주문 생성" />
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="checkout.css" />
+    <link rel="stylesheet" href="storefront.css" />
   </head>
-  <body>
+  <body class="storefront">
+    <a class="storefront-skip" href="#storefront-main">본문으로 건너뛰기</a>
     <header class="site-header" aria-label="상단 메뉴">
       <button class="icon-button menu-toggle" type="button" aria-label="메뉴 열기" aria-expanded="false" aria-controls="side-menu">
         <span class="menu-line"></span>
@@ -85,7 +87,7 @@
 
     <button class="menu-scrim" type="button" aria-label="메뉴 닫기" hidden></button>
 
-    <main class="checkout-page" data-checkout-page>
+    <main id="storefront-main" tabindex="-1" class="checkout-page" data-checkout-page>
       <header class="checkout-heading">
         <h1>주문 / 결제</h1>
         <a href="products.html">상품 목록으로 돌아가기</a>

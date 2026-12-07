@@ -44,6 +44,7 @@
   const labels = {PAYMENT_COMPLETED: "결제 완료", SHIPPED: "출고 완료", REFUND_COMPLETED: "환불 완료",
     SUPPORT_ANSWERED: "문의에 답변이 등록되었습니다", SUPPORT_FOLLOW_UP: "추가 질문에 답변이 등록되었습니다",
     PRODUCT_RESTOCKED: "신청한 상품이 재입고되었습니다"};
+  const memberTones = {PAYMENT_COMPLETED: "positive", SHIPPED: "shipping", REFUND_COMPLETED: "positive"};
   const statuses = {PENDING: "처리 대기", PUBLISHED: "게시 완료", FAILED: "처리 실패"};
   let active;
   let page = 0;
@@ -101,7 +102,11 @@
     item.className = "inventory-card";
     const reply = row.type === "SUPPORT_ANSWERED" || row.type === "SUPPORT_FOLLOW_UP";
     const restock = row.type === "PRODUCT_RESTOCKED";
-    item.append(element("h2", labels[row.type] || "주문 상태 변경"));
+    const title = element("h2", labels[row.type] || "주문 상태 변경");
+    if (!admin) {
+      title.className = `storefront-status storefront-status--${memberTones[row.type] || "neutral"}`;
+    }
+    item.append(title);
     item.append(element("p", restock ? "상품 " + row.productId : reply ? "문의 " + row.inquiryId : "주문 " + row.orderId));
     if (admin) {
       item.append(element("p", (statuses[row.status] || row.status) + " · 시도 " + row.attemptCount + "회"));

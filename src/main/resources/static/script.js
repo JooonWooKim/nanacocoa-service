@@ -57,6 +57,7 @@ function initMenu() {
   const drawerTriggers = document.querySelectorAll(".drawer-trigger");
 
   function setMenuOpen(isOpen) {
+    if (!isOpen && sideMenu.contains(document.activeElement)) menuToggle.focus();
     body.classList.toggle("menu-open", isOpen);
     sideMenu.classList.toggle("is-open", isOpen);
     sideMenu.setAttribute("aria-hidden", String(!isOpen));
@@ -397,10 +398,6 @@ function renewCheckoutPaymentAttempt(context) {
 
 function getProductImageUrl(product) {
   return product.imageUrl || defaultProductImage;
-}
-
-function sanitizeCssUrl(url) {
-  return String(url || "").replace(/["\\\n\r]/g, "");
 }
 
 function incidentRequestId(response) {
@@ -1369,27 +1366,41 @@ function createProductCard(product) {
   const info = document.createElement("span");
   const name = document.createElement("span");
   const price = document.createElement("span");
+  const availability = document.createElement("span");
+  const status = inventoryLabel(product);
 
   link.className = "product-card";
   link.href = `product-detail.html?id=${encodeURIComponent(product.id)}`;
-  link.setAttribute("aria-label", `${product.name} 상세 페이지로 이동`);
+  link.setAttribute("aria-label", `${product.name} 상세 페이지로 이동 · ${formatPrice(product.price)} · ${status}`);
 
   image.className = "product-image";
   image.setAttribute("role", "img");
-  image.setAttribute("aria-label", `${product.name} 이미지`);
+  image.setAttribute("aria-label", product.imageUrl ? `${product.name} 이미지` : "상품 사진 없음");
 
   if (product.imageUrl) {
+    const photo = document.createElement("img");
+    photo.alt = "";
+    photo.loading = "lazy";
+    photo.addEventListener("error", () => {
+      photo.remove();
+      image.classList.remove("has-image");
+      image.setAttribute("aria-label", "상품 사진 없음");
+    }, {once: true});
+    photo.src = product.imageUrl;
     image.classList.add("has-image");
-    image.style.backgroundImage = `url("${sanitizeCssUrl(product.imageUrl)}")`;
+    image.append(photo);
   }
 
   info.className = "product-info";
   name.className = "product-name";
   price.className = "product-price";
   name.textContent = product.name;
-  price.textContent = `${formatPrice(product.price)} · ${inventoryLabel(product)}`;
+  price.textContent = formatPrice(product.price);
+  availability.className = product.availability === "ON_SALE"
+    ? "storefront-status storefront-status--positive" : "storefront-status";
+  availability.textContent = status;
 
-  info.append(name, price);
+  info.append(name, price, availability);
   link.append(image, info);
 
   return link;
@@ -1500,10 +1511,17 @@ async function initProductDetail() {
   buyButton.textContent = purchasable ? "구매하기" : inventoryLabel(product);
   document.querySelector("#product-summary").textContent = `${product.summary} · ${inventoryLabel(product)}`;
 
+  const fallbackAlt = "나나코코아 도자기 참고 사진";
+  productImage.addEventListener("error", () => {
+    if (productImage.getAttribute("src") === defaultProductImage) return;
+    productImage.src = defaultProductImage;
+    productImage.alt = fallbackAlt;
+  });
+
   function renderSlide() {
     const view = galleryViews[activeSlide];
     productImage.src = getProductImageUrl(product);
-    productImage.alt = `${product.name} ${view.label}`;
+    productImage.alt = product.imageUrl ? `${product.name} ${view.label}` : fallbackAlt;
     productImage.style.objectPosition = view.position;
 
     dots.querySelectorAll(".gallery-dot").forEach((dot, index) => {
@@ -1803,6 +1821,7 @@ async function initCheckoutPage() {
     title,
     message,
     context,
+    tone = "neutral",
     showStatusCheck = false,
     statusCheckText = "결제 상태 다시 확인",
     showPaymentRetry = false,
@@ -1814,6 +1833,7 @@ async function initCheckoutPage() {
     if (cancelOrderButton) cancelOrderButton.hidden = true;
     startNewOrderButton.hidden = true;
     resultEyebrow.textContent = eyebrow;
+    resultEyebrow.className = `storefront-status storefront-status--${tone}`;
     resultTitle.textContent = title;
     resultMessage.textContent = message;
     resultOrderId.textContent = context?.orderId || "-";
@@ -1828,7 +1848,8 @@ async function initCheckoutPage() {
     paymentReturnLink.textContent = returnText;
     paymentReturnLink.onclick = null;
     resultPanel.hidden = false;
-    resultPanel.scrollIntoView({ behavior: "smooth", block: "center" });
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    resultPanel.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "center" });
   }
 
   function checkoutReturnHref() {
@@ -1843,7 +1864,8 @@ async function initCheckoutPage() {
     clearCheckoutPaymentContext();
     clearCheckoutCallbackQuery(productId);
     renderPaymentResult({
-      eyebrow: "PAYMENT COMPLETED",
+      eyebrow: "결제 완료",
+      tone: "positive",
       title: "결제가 완료되었습니다.",
       message: "토스페이 인증과 서버 승인이 모두 완료되었습니다.",
       context,
@@ -1877,7 +1899,8 @@ async function initCheckoutPage() {
 
   function renderPaymentFailure(message, context, allowPaymentRetry = false, includeLogin = false) {
     renderPaymentResult({
-      eyebrow: "PAYMENT FAILED",
+      eyebrow: "결제 실패",
+      tone: "negative",
       title: "결제를 완료하지 못했습니다.",
       message,
       context,
@@ -1912,7 +1935,8 @@ async function initCheckoutPage() {
       message = `${message} ${error.message}`;
     }
     renderPaymentResult({
-      eyebrow: "PAYMENT PENDING",
+      eyebrow: "결제 확인 중",
+      tone: "pending",
       title: "결제 승인을 확인하고 있습니다.",
       message,
       context,
@@ -1976,7 +2000,8 @@ async function initCheckoutPage() {
     }
 
     renderPaymentResult({
-      eyebrow: "PAYMENT APPROVAL",
+      eyebrow: "결제 승인 중",
+      tone: "pending",
       title: "결제를 승인하고 있습니다.",
       message: "창을 닫거나 새로고침하지 말고 잠시 기다려 주세요.",
       context,
@@ -2029,7 +2054,8 @@ async function initCheckoutPage() {
         }
       }
       renderPaymentResult({
-        eyebrow: "PAYMENT APPROVAL",
+        eyebrow: "결제 확인 중",
+        tone: "pending",
         title: "결제 승인 결과를 확인하지 못했습니다.",
         message: incidentMessage(error.message || "네트워크 연결을 확인한 뒤 승인을 다시 시도해 주세요.", error.requestId),
         context,

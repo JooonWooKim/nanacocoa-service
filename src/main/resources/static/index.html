@@ -9,8 +9,10 @@
       content="nanacocoa의 발랄하고 화사한 핸드메이드 도자기 메인페이지"
     />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="storefront.css" />
   </head>
-  <body>
+  <body class="storefront">
+    <a class="storefront-skip" href="#top">본문으로 건너뛰기</a>
     <header class="site-header" aria-label="상단 메뉴">
       <button class="icon-button menu-toggle" type="button" aria-label="메뉴 열기" aria-expanded="false" aria-controls="side-menu">
         <span class="menu-line"></span>
@@ -83,19 +85,17 @@
 
     <button class="menu-scrim" type="button" aria-label="메뉴 닫기" hidden></button>
 
-    <main id="top">
+    <main id="top" tabindex="-1">
       <section class="hero" aria-labelledby="hero-title">
         <img class="hero-image" src="IMG_2398.JPG" alt="알록달록한 핸드메이드 도자기 컵과 볼" />
-        <div class="hero-wash" aria-hidden="true"></div>
         <div class="hero-content">
-          <p class="eyebrow">handmade ceramics for bright tables</p>
           <h1 id="hero-title">오늘의 식탁을 더 귀엽게.</h1>
           <p class="hero-copy">
             손으로 빚고 그린 컵과 볼, 매일의 작은 순간을 화사하게 만드는 nanacocoa의 도자기.
           </p>
           <div class="hero-actions">
             <a class="button button-primary" href="products.html">상품 보기</a>
-            <a class="button button-ghost" href="#about">Our Story</a>
+            <a class="button button-ghost" href="#about">나나코코아 이야기</a>
           </div>
         </div>
       </section>
@@ -124,8 +124,8 @@
         <div class="category-grid" aria-label="쇼핑 카테고리">
           <a class="category-card card-coral" href="products.html">
             <span class="category-image category-crop-one" aria-hidden="true"></span>
-            <span class="category-name">New In</span>
-            <span class="category-copy">막 도착한 밝은 색감의 신상품</span>
+            <span class="category-name">전체 상품</span>
+            <span class="category-copy">알록달록한 컵과 생활 도자기</span>
           </a>
           <a class="category-card card-mint" href="products.html?category=1" hidden data-discovery-category="1">
             <span class="category-image category-crop-two" aria-hidden="true"></span>
