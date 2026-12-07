@@ -30,6 +30,8 @@ usage() {
                     --expected-availability <상태> --expected-policy-revision <정수>
                     --expected-signup-ready <true|false>
                     상품·정책 공개 경로와 판매·가입 상태를 확인합니다
+  payment-acceptance-check --input <파일> --candidate <전체 커밋 SHA> --target <별칭>
+                    첫 판매 승인·전체 환불 및 구매자 확인 자료를 대조합니다
   release-rehearsal --candidate <전체 커밋 SHA>
                     후보 격리 기동·재시작·DB 복원 증거를 생성합니다
   release-rollback --previous <이전 SHA> --candidate <후보 SHA>
@@ -114,12 +116,12 @@ case "$command" in
 	policy-release-check)
 		exec sh "$COMMAND_DIR/policy-release-check.sh" "$@"
 		;;
-	public-path-check)
+	public-path-check|payment-acceptance-check)
 		if ! command -v python3 >/dev/null 2>&1; then
 			printf '%s\n' '{"schemaVersion":1,"result":"BLOCKED","exitCode":2,"checks":[{"id":"INPUT","status":"BLOCKED","reason":"PYTHON_UNAVAILABLE"}]}'
 			exit 2
 		fi
-		exec python3 -B "$COMMAND_DIR/public-path-check.py" "$@"
+		exec python3 -B "$COMMAND_DIR/$command.py" "$@"
 		;;
 	release-rehearsal)
 		if ! command -v python3 >/dev/null 2>&1; then

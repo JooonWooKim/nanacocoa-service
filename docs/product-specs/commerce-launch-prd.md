@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | 상태 | 기술 개발·검증 우선 · 판매자 운영 기준 협의는 후순위 대기(실제 출시 전 필수) |
-| 기준일 | 2026-12-07 확인한 원격 `main` `ad22943342429bf00f220479ba7e2ee284d59868` · [PR #115](https://github.com/JooonWooKim/nanacocoa-service/pull/115) 병합 |
+| 기준일 | 2026-12-07 확인한 원격 `main` `96158976b431644578257d9a69f8d8fc8f39d378` · [PR #117](https://github.com/JooonWooKim/nanacocoa-service/pull/117) 병합 |
 | 대상 | 구매 회원, 배송·환불 운영자, 출시 승인 담당자 |
 | 배송 운영 UI 기준 | [이슈 #79](https://github.com/JooonWooKim/nanacocoa-service/issues/79) · [PR #81](https://github.com/JooonWooKim/nanacocoa-service/pull/81)로 `main` 반영 (`e377995`) |
 | FAQ UI 기준 | [이슈 #75](https://github.com/JooonWooKim/nanacocoa-service/issues/75) · [PR #76](https://github.com/JooonWooKim/nanacocoa-service/pull/76)로 `main` 반영 (`bcf77f1`) |
@@ -36,7 +36,8 @@
 | PAY | P0 | [결제 환경 분리와 모의 PG 검증](payment-environment-prd.md) | 결제 승인·취소·조회·복구 구현. PR #17의 환경 분리·모의 PG와 PR #21의 주문 제출 멱등성 병합. [PR #23](https://github.com/JooonWooKim/nanacocoa-service/pull/23)으로 [미확정 거래 운영 조회·개별 복구](payment-operations-prd.md) 구현·검증 및 main 반영 완료 | 미확정 거래 점검 담당자·문의 대응 절차 승인, 모의 PG·RETURN 기술 종단 검증은 이슈 #32에서 완료. 운영 설정·배포 대상 인수 별도 |
 | 첫 판매 구매 동선·배송비 | P0 · main 반영 | [첫 판매 인수 계획](../exec-plans/active/mvp-first-sale-release.md) | 상품 선택 후 가입·로그인해 주문서로 복귀. 서버가 주문당 고정 배송비를 저장하고 최초 결제 총액을 승인·전체 환불에 사용. V22로 기존 주문 총액 보존 | [판매자 정책·배송비 승인](mvp-seller-policy-draft.md), 최종 후보 품질·사전점검 및 제한 실구매 |
 | 첫 판매 정책·배송비 사전검사 | P0 · main 반영 | [구현 PRD](first-sale-policy-shipping-check-prd.md) | [PR #115](https://github.com/JooonWooKim/nanacocoa-service/pull/115) 병합 (`ad22943`) · 서버 기동 없이 정책·배송비 대조. 합성 CLI와 Java 308개 PASS, 전체 하네스 BASELINED | 판매자 승인본으로 최종 후보 검사, 운영 사전점검 및 제한 실구매 |
-| 첫 판매 공개 경로 점검 | P0 · 로컬 구현·검증 완료 · main 반영 대기 | [구현 PRD](first-sale-public-path-check-prd.md) | [이슈 #116](https://github.com/JooonWooKim/nanacocoa-service/issues/116) · 공개 GET 5개로 구매자 상품·가입 상태 대조. 합성 HTTP 12개와 격리 앱 검증 PASS, 전체 하네스 BASELINED | 승인된 운영 대상·상품·정책 값으로 점검하고 실제 결제·환불 검증 |
+| 첫 판매 공개 경로 점검 | P0 · main 반영 | [구현 PRD](first-sale-public-path-check-prd.md) | [PR #117](https://github.com/JooonWooKim/nanacocoa-service/pull/117) 병합 (`9615897`) · 공개 GET 5개로 구매자 상품·가입 상태 대조. 합성 HTTP 12개와 격리 앱 검증 PASS, 전체 하네스 BASELINED | 승인된 운영 대상·상품·정책 값으로 점검하고 실제 결제·환불 검증 |
+| 첫 판매 실결제·전체 환불 증거 대조 | P0 · 로컬 구현·검증 완료 · main 반영 대기 | [구현 PRD](first-sale-payment-acceptance-check-prd.md) | [이슈 #118](https://github.com/JooonWooKim/nanacocoa-service/issues/118) · 같은 후보·대상·시험 주문의 승인액·전체 환불액·구매자 확인 기록 비교 · 합성 11개와 사전점검 8개 통과 · 전체 하네스 `BASELINED` | 승인된 운영 시험 주문에서 실제 자료 확보, `PAYMENT` 인수 및 배포 승인 |
 | POLICY | 구현 완료 · 판매자 승인 대기 | [서비스 안내·약관·가입 동의](service-policy-prd.md) | [이슈 #28](https://github.com/JooonWooKim/nanacocoa-service/issues/28)의 정책 조회·원문 보존·가입 동의 검증/원자적 저장·화면을 구현. 파일 조회 전환과 V10 이력 이행은 [PR #29](https://github.com/JooonWooKim/nanacocoa-service/pull/29)로 main 반영. 첫 출시 승인표와 원문 초안을 작성 | 원문·필수 항목·배송비·반품 조건 승인 및 운영 설정 대조 후 가입 활성화 |
 | RETURN | P0 출시 검증 | [취소·반품·환불](cancellation-return-prd.md) | [이슈 #26](https://github.com/JooonWooKim/nanacocoa-service/issues/26)의 신청·운영 승인·회수·검수·환불·복구·재입고 및 재신청 키 수정이 [PR #27](https://github.com/JooonWooKim/nanacocoa-service/pull/27)으로 main 반영 완료. Codex 재리뷰 지적 없음 | 브라우저 확인창·환불·재입고 및 기술 종단은 이슈 #32에서 완료. 정책 승인·설정·운영 활성화 별도 |
 | RETURN-WORK-QUEUE | P0 운영 후속 · 구현 및 기술 검증 완료 · main 반영 | [운영자 취소·반품 대기 작업함](return-work-queue-prd.md) | [이슈 #95](https://github.com/JooonWooKim/nanacocoa-service/issues/95) · [PR #96](https://github.com/JooonWooKim/nanacocoa-service/pull/96) 병합 · 단계별 대기 집계와 접수 순서 조회. Java 283개·격리 MySQL 72개·Chrome PASS | 배포 대상 정책·업무 인수 |
@@ -71,7 +72,7 @@
 6. [배포 후보 격리 리허설](release-rehearsal-prd.md)은 [PR #68](https://github.com/JooonWooKim/nanacocoa-service/pull/68)로 main에 반영됐다. 출시 후보가 확정되면 해당 SHA의 `REHEARSAL` 행을 발급해 운영 배포 사전점검에 넣는다.
    [증거 수집 명령](release-evidence-prd.md)은 같은 후보의 GitHub `QUALITY` 행을 대조해 이 입력을 생성한다. [병합 후 Quality 실행](https://github.com/JooonWooKim/nanacocoa-service/actions/runs/45945499074)의 아티팩트를 내려받아 BASELINED 보존을 확인했다.
    [롤백 리허설](release-rollback-prd.md)은 후보 이행 전후의 결제 키·멱등성 정보 보존을 확인하고, 이전 버전 앱으로 복원된 주문을 읽어 배포 승인 검토에 필요한 기술 증거를 남긴다.
-7. [첫 판매 정책 초안과 승인표](mvp-seller-policy-draft.md)의 판매자 정보, 가입 동의, 배송비·출고·취소·반품·환불 조건을 우선 확인한다. [정책·배송비 사전검사](first-sale-policy-shipping-check-prd.md)를 승인 원문과 실효 설정으로 실행하고, [공개 경로 점검](first-sale-public-path-check-prd.md)으로 배포 대상의 판매·가입 상태를 대조한다. 실재고와 결제 설정을 인수한 뒤 같은 후보로 운영 사전점검을 실행한다.
+7. [첫 판매 정책 초안과 승인표](mvp-seller-policy-draft.md)의 판매자 정보, 가입 동의, 배송비·출고·취소·반품·환불 조건을 우선 확인한다. [정책·배송비 사전검사](first-sale-policy-shipping-check-prd.md)를 승인 원문과 실효 설정으로 실행하고, [공개 경로 점검](first-sale-public-path-check-prd.md)으로 배포 대상의 판매·가입 상태를 대조한다. 실재고와 결제 설정을 인수하고 승인된 제한 실구매의 [결제·전체 환불 증거](first-sale-payment-acceptance-check-prd.md)를 대조한 뒤 같은 후보로 운영 사전점검을 실행한다.
 8. [이슈 #85](https://github.com/JooonWooKim/nanacocoa-service/issues/85)의 FAQ 초안 편집과 미리보기는 [PR #86](https://github.com/JooonWooKim/nanacocoa-service/pull/86)로 main에 반영됐다. 검토용 파일을 내보낼 수 있고, 공개 FAQ는 검토 후 배포한 카탈로그를 계속 사용한다. 운영 인수는 남아 있다.
 9. [이슈 #105](https://github.com/JooonWooKim/nanacocoa-service/issues/105)의 실재고 CSV 대조가 [PR #106](https://github.com/JooonWooKim/nanacocoa-service/pull/106)으로 `main`에 반영됐다. 재고 화면에서 조회 시점의 판매 가능 수량과 차이를 확인한 뒤 기존 상품별 등록을 진행한다. 배포 대상의 V21 적용·실재고 대조·등록·판매 활성화는 남아 있다.
 10. [이슈 #107](https://github.com/JooonWooKim/nanacocoa-service/issues/107)의 실재고 CSV 선택 조정이 [PR #108](https://github.com/JooonWooKim/nanacocoa-service/pull/108)으로 `main`에 반영됐다. 대조 후 운영자가 고른 행을 기존 재고 저장과 조정 이력에 연결하며 충돌과 응답 유실을 행별로 확인할 수 있다. 배포 대상의 V21 적용·실재고 대조·등록·판매 활성화는 남아 있다.
