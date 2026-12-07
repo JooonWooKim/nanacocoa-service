@@ -16,13 +16,13 @@
 | `notification` | 14 | 주문 상태 알림, 읽음, 운영자 재시도 |
 | `order` | 40 | 주문, 배송, 서버 가격 계산 |
 | `payment` | 36 | 승인, 취소, 락, 복구 |
-| `policy` | 13 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
+| `policy` | 14 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
 | `products` | 35 | 상품 목록과 이미지 저장 |
 | `recovery` | 13 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
 | `support` | 12 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
 
-- 주요 Java 파일: 219
-- 테스트 Java 파일: 49
+- 주요 Java 파일: 220
+- 테스트 Java 파일: 50
 - Flyway 마이그레이션: 22
 - 정적 자원·페이지: 61
 
@@ -92,6 +92,7 @@ src/main/java/com/nanacocoa/server/policy/dto/response
 src/main/java/com/nanacocoa/server/policy/entity
 src/main/java/com/nanacocoa/server/policy/repository
 src/main/java/com/nanacocoa/server/policy/service
+src/main/java/com/nanacocoa/server/policy/tools
 src/main/java/com/nanacocoa/server/products
 src/main/java/com/nanacocoa/server/products/config
 src/main/java/com/nanacocoa/server/products/controller
@@ -167,6 +168,7 @@ src/test/java/com/nanacocoa/server/payment/service/PaymentStateTest.java
 src/test/java/com/nanacocoa/server/payment/service/PaymentTransactionalServiceTest.java
 src/test/java/com/nanacocoa/server/policy/PolicyIntegrationTest.java
 src/test/java/com/nanacocoa/server/policy/PolicyTestFixtures.java
+src/test/java/com/nanacocoa/server/policy/tools/PolicyReleaseCheckTest.java
 src/test/java/com/nanacocoa/server/products/ProductDiscoveryIntegrationTest.java
 src/test/java/com/nanacocoa/server/products/service/ProductsServiceTest.java
 src/test/java/com/nanacocoa/server/products/storage/S3ProductImageStorageTest.java

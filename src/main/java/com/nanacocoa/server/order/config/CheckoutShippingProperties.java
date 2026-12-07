@@ -13,9 +13,13 @@ public class CheckoutShippingProperties {
     }
 
     public void setFlatFeeWon(long flatFeeWon) {
-        if (flatFeeWon < 0 || flatFeeWon > 9_007_199_254_740_991L) {
+        if (!isValidFlatFee(flatFeeWon)) {
             throw new IllegalArgumentException("Shipping fee must be a non-negative amount in won representable in the browser");
         }
         this.flatFeeWon = flatFeeWon;
+    }
+
+    public static boolean isValidFlatFee(long amount) {
+        return amount >= 0 && amount <= 9_007_199_254_740_991L;
     }
 }

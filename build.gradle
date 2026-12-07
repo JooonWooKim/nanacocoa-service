@@ -55,6 +55,12 @@ tasks.named('test') {
     useJUnitPlatform()
 }
 
+tasks.register('policyReleaseCheck', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.nanacocoa.server.policy.tools.PolicyReleaseCheck'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
+
 tasks.register('mysqlQualityTest', Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
