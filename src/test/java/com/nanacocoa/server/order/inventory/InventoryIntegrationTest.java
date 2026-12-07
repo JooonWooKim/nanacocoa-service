@@ -4,6 +4,7 @@ import com.nanacocoa.server.common.exception.NanacocoaException;
 import com.nanacocoa.server.common.userdetails.UserDetailsImpl;
 import com.nanacocoa.server.member.entity.Member;
 import com.nanacocoa.server.member.repository.MemberRepository;
+import com.nanacocoa.server.order.config.CheckoutIntakeProperties;
 import com.nanacocoa.server.order.config.CheckoutShippingProperties;
 import com.nanacocoa.server.order.dto.reqeust.*;
 import com.nanacocoa.server.order.dto.response.OrderResponse;
@@ -86,6 +87,7 @@ class InventoryIntegrationTest {
     @Autowired MemberRepository members;
     @Autowired OrderService orderService;
     @Autowired CheckoutShippingProperties checkoutShipping;
+    @Autowired CheckoutIntakeProperties checkoutIntake;
     @Autowired ProductsService productsService;
     @Autowired OrderExpirationService expiration;
     @Autowired PaymentTransactionalService payments;
@@ -167,6 +169,61 @@ class InventoryIntegrationTest {
         } finally {
             checkoutShipping.setFlatFeeWon(originalFee);
         }
+    }
+
+    @Test void pausesNewOrdersWithoutBlockingReplayOrExistingOrderFulfillment() throws Exception {
+        Products product = product(4);
+        var orderRequest = request(List.of(new OrderItemRequest(product.getId(), 1)));
+        String existingKey = UUID.randomUUID().toString();
+        String newKey = UUID.randomUUID().toString();
+        var existing = orderService.createOrder(orderRequest, existingKey, null, buyer).order();
+        var refundable = order(product(1), 1);
+        var buyerSession = session(buyer);
+        long orderCount = orders.count();
+
+        checkoutIntake.setAcceptingNewOrders(false);
+        try {
+            mvc.perform(get("/api/orders/checkout-fee").session(buyerSession))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.acceptingNewOrders").value(false));
+            mvc.perform(post("/api/orders").session(buyerSession).with(csrf(mvc)).header("Idempotency-Key", newKey)
+                    .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(orderRequest)))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("ORDER_08"));
+            assertThat(orders.count()).isEqualTo(orderCount);
+            stock(product, 3, 1);
+
+            mvc.perform(post("/api/orders").session(buyerSession).with(csrf(mvc)).header("Idempotency-Key", existingKey)
+                    .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(orderRequest)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.orderId").value(existing.getOrderId()));
+            var changed = request(List.of(new OrderItemRequest(product.getId(), 2)));
+            mvc.perform(post("/api/orders").session(buyerSession).with(csrf(mvc)).header("Idempotency-Key", existingKey)
+                    .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(changed)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_05"));
+            mvc.perform(get("/api/orders/submission").session(buyerSession).header("Idempotency-Key", existingKey))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.orderId").value(existing.getOrderId()));
+            var work = approval(existing);
+            payments.completeApproval(work.paymentId(), response(work, "DONE"));
+            expectOrderPaymentResult(existing, buyerSession, "PAID");
+            var shipped = shipping.change(existing.getOrderId(), shippingChange(Action.SHIP, 0L, "0000000123"), admin);
+            assertThat(shipped.tracking().status()).isEqualTo(ShippingStatus.SHIPPED);
+
+            var refundablePayment = approval(refundable);
+            payments.completeApproval(refundablePayment.paymentId(), response(refundablePayment, "DONE"));
+            var refund = payments.prepareCancellation(refundablePayment.paymentId(), "합성 전체 환불", UUID.randomUUID().toString(),
+                "test-fingerprint", buyer.getUsername());
+            payments.completeCancellation(refund.cancellationId(), response(refundablePayment, "CANCELED"));
+            expectOrderPaymentResult(refundable, buyerSession, "PAYMENT_CANCELED");
+            verifyNoInteractions(tossPaymentsClient);
+        } finally {
+            checkoutIntake.setAcceptingNewOrders(true);
+        }
+
+        mvc.perform(get("/api/orders/checkout-fee").session(buyerSession))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.acceptingNewOrders").value(true));
+        mvc.perform(post("/api/orders").session(buyerSession).with(csrf(mvc)).header("Idempotency-Key", newKey)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(orderRequest)))
+            .andExpect(status().isCreated());
+        stock(product, 2, 1);
     }
 
     @Test void lastUnitCanOnlyBeReservedOnceAcrossConcurrentTransactions() throws Exception {

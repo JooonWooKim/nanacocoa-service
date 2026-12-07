@@ -375,6 +375,16 @@
   gap: 10px;
 }
 
+.checkout-intake:not([hidden]) {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.checkout-intake button {
+  padding-inline: 14px;
+}
+
 .checkout-submit button {
   min-height: 54px;
   border: 0;

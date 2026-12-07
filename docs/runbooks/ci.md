@@ -105,6 +105,15 @@ JSON 형식으로 준비한 뒤 `./scripts/harness release-preflight --input <�
 
 `REVIEWABLE`(0)은 같은 후보·대상·주문으로 확인했고 필수 항목을 모두 충족했다는 뜻입니다. `FAIL`(1)은 불일치 또는 입력 오류, `BLOCKED`(2)는 증거나 승인의 미확보 상태입니다. 담당자는 원본과 판정 결과를 확인한 뒤 기존 출시 절차에 따라 공개 여부를 결정합니다. [첫 판매 통합 인수 사전점검 PRD](../product-specs/first-sale-integrated-preflight-prd.md)
 
+## 신규 주문 접수 일시 중지
+
+첫 판매 공개 전 또는 장애·롤백 준비 시 새 주문 접수를 일시 중지할 수 있습니다. 배포용 Compose에서 `CHECKOUT_ACCEPTING_NEW_ORDERS=false`를 지정합니다. 기존 `compose.yaml`은 초기화가 덮어쓰지 않으므로 앱에 `COMMERCE_CHECKOUT_ACCEPTINGNEWORDERS`를 전달하는 공용 템플릿 매핑을 확인합니다. Compose 외 환경에서는 Spring 설정 `commerce.checkout.accepting-new-orders=false`를 사용합니다.
+
+1. 모든 앱 인스턴스에 같은 설정을 적용합니다. 롤링 교체 중에는 이전 인스턴스가 주문을 접수할 수 있으므로, 모든 인스턴스의 적용을 확인한 시점을 중지 시각으로 기록합니다.
+2. 승인된 운영 확인 범위에서 기존 회원 주문서를 열고 중지 안내와 결제 버튼 비활성화를 확인합니다. 인증된 `GET /api/orders/checkout-fee`의 `acceptingNewOrders`가 `false`여야 합니다. 이미 열린 화면의 신규 제출은 HTTP 503 `ORDER_08`로 처리됩니다.
+3. 기존 주문은 주문 상세에서 상태를 확인하고 결제 확인·출고·취소·환불 절차를 따릅니다. 이 설정을 지원하기 전의 이미지로 되돌릴 경우 배포 운영 경로에서 새 주문 접수를 통제합니다.
+4. 운영 담당자가 재개를 승인하면 모든 인스턴스에 `true`를 적용합니다. 주문서의 상태 재확인 후 구매자가 최종 금액을 보고 직접 결제합니다. [신규 주문 접수 일시 중지 PRD](../product-specs/first-sale-order-intake-pause-prd.md)
+
 ## PR Description 자동화
 
 `PR Description` workflow는 PR이 열리거나 커밋이 추가되거나 다시 열리거나
