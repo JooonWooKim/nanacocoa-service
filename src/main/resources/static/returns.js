@@ -19,14 +19,19 @@ function returnButton(parent, text, action) {
 }
 function returnFields(parent, values) {
   const dl = returnNode(parent, "dl"); dl.className = "order-history-fields";
-  for (const [key, value] of values) { returnNode(dl, "dt", key); returnNode(dl, "dd", value ?? "정보 없음"); }
+  for (const [key, value, tone] of values) {
+    returnNode(dl, "dt", key);
+    const entry = returnNode(dl, "dd", value ?? "정보 없음");
+    if (tone) entry.className = `storefront-status storefront-status--${tone}`;
+  }
 }
 function renderReturnDetail(parent, row, admin = false) {
   const card = returnNode(parent, "article"); card.className = "mypage-card";
+  const refundTone = admin ? null : ({ SUCCESS: "positive", PENDING: "pending", FAILED: "negative" }[row.refundStatus] || "neutral");
   returnNode(card, "h3", returnLabels[row.type]);
   returnFields(card, [["신청 번호", String(row.id)], ["주문 번호", row.orderId],
     ["신청 상태", returnLabels[row.status]], ["신청 사유", row.reason],
-    ["정책 버전", row.policyVersion], ["환불", returnLabels[row.refundStatus]],
+    ["정책 버전", row.policyVersion], ["환불", returnLabels[row.refundStatus], refundTone],
     ["재입고", returnLabels[row.restockStatus]], ["접수 시각", row.createdAt?.replace("T", " ")]]);
   if (row.policyGuidance) returnNode(card, "p", row.policyGuidance);
   if (row.resellable !== null) returnNode(card, "p", row.resellable ? "검수: 재판매 가능" : "검수: 재판매 불가");

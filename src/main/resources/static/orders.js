@@ -5,6 +5,10 @@ const orderPaymentLabels = {
   UNPAID: "미결제", PENDING: "결제 확인 중", PAID: "결제 완료", FAILED: "결제 실패",
   CANCELLATION_PENDING: "취소 확인 중", PAYMENT_CANCELED: "결제 취소 완료", ORDER_CANCELED: "주문 취소",
 };
+const orderStatusTones = {
+  PAID: "positive", PAYMENT_PENDING: "pending", PENDING: "pending",
+  CANCELLATION_PENDING: "pending", FAILED: "negative",
+};
 
 function appendOrderElement(parent, tag, text) {
   const element = document.createElement(tag);
@@ -16,9 +20,10 @@ function appendOrderElement(parent, tag, text) {
 function appendOrderFields(parent, fields) {
   const layout = appendOrderElement(parent, "dl");
   layout.className = "order-history-fields";
-  for (const [label, value] of fields) {
+  for (const [label, value, tone] of fields) {
     appendOrderElement(layout, "dt", label);
-    appendOrderElement(layout, "dd", value?.trim() || "정보 없음");
+    const entry = appendOrderElement(layout, "dd", value?.trim() || "정보 없음");
+    if (tone) entry.className = `storefront-status storefront-status--${tone}`;
   }
 }
 
@@ -40,7 +45,7 @@ function renderOrderHistoryList(content, message, { orders, page, hasNext }) {
         ["주문 번호", order.orderId],
         ["주문 일시", order.createdAt.replace("T", " ")],
         ["주문 합계", formatPrice(order.totalAmount)],
-        ["주문 상태", orderStatusLabels[order.status]],
+        ["주문 상태", orderStatusLabels[order.status], orderStatusTones[order.status] || "neutral"],
       ]);
     }
   }
@@ -61,10 +66,10 @@ function renderOrderHistoryDetail(content, order) {
   appendOrderFields(card, [
     ["주문 번호", order.orderId],
     ["주문 일시", order.createdAt.replace("T", " ")],
-    ["주문 상태", orderStatusLabels[order.status]],
+    ["주문 상태", orderStatusLabels[order.status], orderStatusTones[order.status] || "neutral"],
     ["배송비", formatPrice(order.shippingFee)],
     ["주문 합계", formatPrice(order.totalAmount)],
-    ["결제 결과", orderPaymentLabels[order.paymentResult]],
+    ["결제 결과", orderPaymentLabels[order.paymentResult], orderStatusTones[order.paymentResult] || "neutral"],
   ]);
 
   appendOrderElement(card, "h2", "구매 상품");
@@ -90,7 +95,9 @@ function renderOrderHistoryDetail(content, order) {
 
 function renderOrderShipping(card, shipping) {
   appendOrderElement(card, "h2", "배송 상태");
-  appendOrderElement(card, "p", shippingLabels[shipping.status]);
+  const status = appendOrderElement(card, "p", shippingLabels[shipping.status]);
+  const tone = {SHIPPED: "shipping", DELIVERED: "positive", ON_HOLD: "pending"}[shipping.status] || "neutral";
+  status.className = `storefront-status storefront-status--${tone}`;
   if (shipping.status === "ON_HOLD") {
     appendOrderElement(card, "p", "배송 정보를 확인하고 있습니다. 잠시 후 다시 조회해 주세요.");
   }

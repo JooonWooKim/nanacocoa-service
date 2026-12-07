@@ -344,19 +344,6 @@ img {
     linear-gradient(0deg, rgba(255, 250, 244, 0.54) 0%, rgba(255, 250, 244, 0) 45%);
 }
 
-.hero-wash {
-  position: absolute;
-  right: 8vw;
-  bottom: 12vh;
-  z-index: -1;
-  width: min(360px, 48vw);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 226, 122, 0.62), rgba(255, 182, 207, 0));
-  filter: blur(4px);
-  pointer-events: none;
-}
-
 .hero-content {
   width: min(560px, 100%);
 }
@@ -1135,10 +1122,6 @@ textarea.product-register-input {
   border-bottom: 2px solid #111;
 }
 
-.detail-tab-muted {
-  color: #948985;
-}
-
 .detail-copy {
   width: min(720px, 100%);
   margin: 0 auto;
@@ -1734,24 +1717,6 @@ textarea.product-register-input {
   height: 7px;
   background: #050505;
   clip-path: polygon(0 0, 100% 20%, 16% 100%);
-  content: "";
-}
-
-.login-divider {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 14px;
-  align-items: center;
-  margin: 27px 0 27px;
-  color: #ababab;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.login-divider::before,
-.login-divider::after {
-  height: 1px;
-  background: #eeeeee;
   content: "";
 }
 

@@ -6,6 +6,7 @@ Nanacocoa는 정적 페이지, MySQL, Redis, Flyway, Toss Payments와 선택적 
 ## 먼저 읽을 문서
 
 - 시스템 및 의존성 지도: [ARCHITECTURE.md](ARCHITECTURE.md)
+- 고객 화면 디자인 기준: [DESIGN.md](DESIGN.md)
 - 문서 인덱스: [docs/README.md](docs/README.md)
 - 로컬 환경 구성: [docs/runbooks/local-development.md](docs/runbooks/local-development.md)
 - 테스트 전략: [docs/runbooks/testing.md](docs/runbooks/testing.md)

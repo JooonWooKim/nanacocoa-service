@@ -9,8 +9,10 @@
       content="nanacocoa 상품 상세 정보와 구매 버튼"
     />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="storefront.css" />
   </head>
-  <body>
+  <body class="storefront">
+    <a class="storefront-skip" href="#top">본문으로 건너뛰기</a>
     <header class="site-header" aria-label="상단 메뉴">
       <button class="icon-button menu-toggle" type="button" aria-label="메뉴 열기" aria-expanded="false" aria-controls="side-menu">
         <span class="menu-line"></span>
@@ -88,10 +90,10 @@
 
     <button class="menu-scrim" type="button" aria-label="메뉴 닫기" hidden></button>
 
-    <main class="product-detail-page" id="top" data-product-detail>
+    <main class="product-detail-page" id="top" tabindex="-1" data-product-detail>
       <section class="detail-hero" aria-labelledby="product-title">
         <nav class="product-breadcrumb" aria-label="상품 경로">
-          <a href="products.html">All Products</a>
+          <a href="products.html">전체 상품</a>
           <span aria-hidden="true">/</span>
           <span id="breadcrumb-product">상품 상세</span>
         </nav>
@@ -127,7 +129,6 @@
       <section class="product-detail-tabs" aria-labelledby="detail-info-title">
         <div class="detail-tablist" aria-label="상품 상세 탭">
           <a class="detail-tab is-active" href="#detail-info-title">상세정보</a>
-          <span class="detail-tab detail-tab-muted">리뷰 (0)</span>
         </div>
 
         <div class="detail-copy">
