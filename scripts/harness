@@ -26,6 +26,10 @@ usage() {
                     배포 후보와 운영 인수 증거를 대조합니다
   policy-release-check --catalog <파일> --approval <파일> --checkout-fee-won <정수>
                     승인 정책과 배포 배송비를 읽기 전용으로 대조합니다
+  public-path-check --base-url <주소> --product-id <번호>
+                    --expected-availability <상태> --expected-policy-revision <정수>
+                    --expected-signup-ready <true|false>
+                    상품·정책 공개 경로와 판매·가입 상태를 확인합니다
   release-rehearsal --candidate <전체 커밋 SHA>
                     후보 격리 기동·재시작·DB 복원 증거를 생성합니다
   release-rollback --previous <이전 SHA> --candidate <후보 SHA>
@@ -109,6 +113,13 @@ case "$command" in
 		;;
 	policy-release-check)
 		exec sh "$COMMAND_DIR/policy-release-check.sh" "$@"
+		;;
+	public-path-check)
+		if ! command -v python3 >/dev/null 2>&1; then
+			printf '%s\n' '{"schemaVersion":1,"result":"BLOCKED","exitCode":2,"checks":[{"id":"INPUT","status":"BLOCKED","reason":"PYTHON_UNAVAILABLE"}]}'
+			exit 2
+		fi
+		exec python3 -B "$COMMAND_DIR/public-path-check.py" "$@"
 		;;
 	release-rehearsal)
 		if ! command -v python3 >/dev/null 2>&1; then
