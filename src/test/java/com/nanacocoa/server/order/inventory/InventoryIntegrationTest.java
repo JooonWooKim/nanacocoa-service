@@ -4,6 +4,7 @@ import com.nanacocoa.server.common.exception.NanacocoaException;
 import com.nanacocoa.server.common.userdetails.UserDetailsImpl;
 import com.nanacocoa.server.member.entity.Member;
 import com.nanacocoa.server.member.repository.MemberRepository;
+import com.nanacocoa.server.order.config.CheckoutShippingProperties;
 import com.nanacocoa.server.order.dto.reqeust.*;
 import com.nanacocoa.server.order.dto.response.OrderResponse;
 import com.nanacocoa.server.order.entity.*;
@@ -84,6 +85,7 @@ class InventoryIntegrationTest {
     @Autowired OrderRepository orders;
     @Autowired MemberRepository members;
     @Autowired OrderService orderService;
+    @Autowired CheckoutShippingProperties checkoutShipping;
     @Autowired ProductsService productsService;
     @Autowired OrderExpirationService expiration;
     @Autowired PaymentTransactionalService payments;
@@ -134,6 +136,37 @@ class InventoryIntegrationTest {
     }
     TossPaymentResponse response(PaymentTransactionalService.ApprovalWork work, String status) {
         return new TossPaymentResponse(work.paymentKey(), work.orderId(), work.amount(), status, "카드", OffsetDateTime.now(), List.of());
+    }
+
+    @Test void persistsTheShippingFeeAndUsesTheOriginalTotalForPaymentAfterAFeeChange() throws Exception {
+        long originalFee = checkoutShipping.getFlatFeeWon();
+        checkoutShipping.setFlatFeeWon(3_000L);
+        try {
+            mvc.perform(get("/api/orders/checkout-fee")).andExpect(status().isUnauthorized());
+            mvc.perform(get("/api/orders/checkout-fee").session(session(buyer)))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.shippingFee").value(3_000));
+            Products product = product(4);
+            var request = new CreateOrderRequest("테스트", "010-0000-0000", "테스트 배송지", null,
+                List.of(new OrderItemRequest(product.getId(), 2)), null, 3_000L);
+            String key = UUID.randomUUID().toString();
+            var initial = orderService.createOrder(request, key, null, buyer).order();
+            checkoutShipping.setFlatFeeWon(4_000L);
+
+            var replay = orderService.createOrder(request, key, null, buyer);
+            assertThat(replay.created()).isFalse();
+            assertThat(replay.order().getOrderId()).isEqualTo(initial.getOrderId());
+            assertThat(replay.order().getShippingFee()).isEqualTo(3_000L);
+            assertThat(replay.order().getTotalAmount()).isEqualTo(85_000L);
+            var detail = orderService.getOrder(initial.getOrderId(), buyer);
+            assertThat(detail.shippingFee()).isEqualTo(3_000L);
+            assertThat(detail.totalAmount()).isEqualTo(85_000L);
+            assertThat(approval(replay.order()).amount()).isEqualTo(85_000L);
+            stock(product, 2, 2);
+            verifyNoInteractions(tossPaymentsClient);
+        } finally {
+            checkoutShipping.setFlatFeeWon(originalFee);
+        }
     }
 
     @Test void lastUnitCanOnlyBeReservedOnceAcrossConcurrentTransactions() throws Exception {

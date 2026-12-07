@@ -17,6 +17,7 @@ const productsApi = {
 const ordersApi = {
   create: "/api/orders",
   submission: "/api/orders/submission",
+  checkoutFee: "/api/orders/checkout-fee",
 };
 const paymentsApi = {
   clientConfig: "/api/payments/client-config",
@@ -542,6 +543,14 @@ function checkoutLoginReturnUrl() {
   return `checkout.html?id=${productId}`;
 }
 
+function checkoutAccountHref(page) {
+  const checkout = checkoutLoginReturnUrl();
+  if (!checkout) return page;
+  const params = new URLSearchParams(checkout.split("?")[1]);
+  params.set("return", "checkout");
+  return `${page}?${params}`;
+}
+
 // 로그인 복귀에는 고정 경로와 검증된 조회 조건만 허용한다.
 function paymentOperationsLocation(params) {
   const target = new URLSearchParams();
@@ -615,6 +624,9 @@ function initLoginPage() {
     return;
   }
 
+  const signupLink = document.querySelector("[data-login-signup]");
+  if (signupLink) signupLink.href = checkoutAccountHref("signup.html");
+
   const submitButton = form.querySelector(".login-submit");
   const defaultSubmitText = submitButton.textContent;
 
@@ -661,6 +673,10 @@ function initSignupPage() {
     return;
   }
 
+  const loginHref = checkoutAccountHref("login.html");
+  const loginLink = document.querySelector("[data-signup-login]");
+  if (loginLink) loginLink.href = loginHref;
+
   const submitButton = form.querySelector(".login-submit");
   const defaultSubmitText = submitButton.textContent;
 
@@ -706,7 +722,7 @@ function initSignupPage() {
         throw new Error(data.error || data.message || "회원가입 정보를 확인해 주세요.");
       }
 
-      window.location.href = "login.html";
+      window.location.href = loginHref;
     } catch (error) {
       setAuthMessage(error instanceof TypeError
         ? "가입 응답을 확인하지 못했습니다. 로그인으로 가입 여부를 확인한 뒤 다시 시도해 주세요."
@@ -723,13 +739,19 @@ function initSignupPage() {
 
 function renderAnonymousSession(menuSession) {
   const message = document.createElement("p");
+  const actions = document.createElement("span");
   const loginLink = document.createElement("a");
+  const signupLink = document.createElement("a");
 
   message.textContent = "로그인이 필요합니다.";
   loginLink.href = "login.html";
   loginLink.textContent = "로그인";
+  signupLink.href = "signup.html";
+  signupLink.textContent = "회원가입";
+  actions.className = "menu-session-actions";
+  actions.append(loginLink, signupLink);
 
-  menuSession.replaceChildren(message, loginLink);
+  menuSession.replaceChildren(message, actions);
   renderAdminProductRegisterLink({ admin: false });
 }
 
@@ -1569,6 +1591,18 @@ function checkoutApiError(body, fallback) {
   return body?.error || body?.message || fallback;
 }
 
+async function fetchCheckoutShippingFee() {
+  const response = await requestAuth(ordersApi.checkoutFee, { cache: "no-store" });
+  const body = await readJson(response);
+  const fee = body?.data?.shippingFee;
+  if (response.ok && Number.isSafeInteger(fee) && fee >= 0) return fee;
+
+  const error = new Error(response.status === 401 ? "로그인이 만료되었습니다. 다시 로그인해 주세요."
+    : checkoutApiError(body, "배송비를 확인하지 못했습니다. 다시 시도해 주세요."));
+  error.requiresLogin = response.status === 401;
+  throw error;
+}
+
 async function fetchTossPaymentClientKey() {
   const response = await requestAuth(paymentsApi.clientConfig, { cache: "no-store" });
   const body = await readJson(response);
@@ -1717,6 +1751,7 @@ async function initCheckoutPage() {
   const unitPrice = form?.querySelector("[data-checkout-unit-price]");
   const lineTotal = form?.querySelector("[data-checkout-line-total]");
   const subtotal = form?.querySelector("[data-checkout-subtotal]");
+  const shippingFeeAmount = form?.querySelector("[data-checkout-shipping-fee]");
   const orderTotal = form?.querySelector("[data-checkout-total]");
   const resultPanel = page.querySelector("[data-checkout-result]");
   const resultEyebrow = resultPanel?.querySelector("[data-payment-result-eyebrow]");
@@ -1735,7 +1770,7 @@ async function initCheckoutPage() {
       || !shippingAddressDetailInput || !addressSearchButton || !addressSearchStatus
       || !customerRequestInput || !customerRequestPreset || !customerRequestCustom
       || !quantityInput || !quantityDecrease || !quantityIncrease || !productImage
-      || !productName || !unitPrice || !lineTotal || !subtotal || !orderTotal || !resultPanel
+      || !productName || !unitPrice || !lineTotal || !subtotal || !shippingFeeAmount || !orderTotal || !resultPanel
       || !resultEyebrow || !resultTitle || !resultMessage || !resultOrderId
       || !resultTotal || !statusCheckButton || !paymentRetryButton || !startNewOrderButton || !paymentReturnLink) {
     renderCheckoutGuard(guard, "주문 페이지를 표시하지 못했습니다. 잠시 후 다시 시도해 주세요.");
@@ -1812,6 +1847,8 @@ async function initCheckoutPage() {
       title: "결제가 완료되었습니다.",
       message: "토스페이 인증과 서버 승인이 모두 완료되었습니다.",
       context,
+      returnHref: `orders.html?${orderHistoryQuery({ page: 0, orderId: context.orderId })}`,
+      returnText: "주문 상세 보기",
     });
   }
 
@@ -2111,12 +2148,17 @@ async function initCheckoutPage() {
     statusCheckButton.onclick = () => window.location.reload();
   }
 
-  async function openSubmittedOrder(clientKey) {
+  async function openSubmittedOrder(clientKey, confirmedAmount) {
     const latest = await requestSubmission();
     if (!latest) throw new Error("접수된 주문을 다시 확인해 주세요.");
     const { order } = latest;
     if (!order.canStartPayment) {
       showSubmittedOrder(order);
+      return;
+    }
+    if (confirmedAmount !== undefined && order.totalAmount !== confirmedAmount) {
+      showSubmittedOrder(order);
+      resultMessage.textContent = "결제 금액이 변경되었습니다. 저장된 주문의 금액을 확인해 주세요.";
       return;
     }
     const previous = storedPaymentContext?.orderId === order.orderId
@@ -2217,6 +2259,21 @@ async function initCheckoutPage() {
     return;
   }
 
+  function showShippingFeeError(error) {
+    form.hidden = true;
+    guard.hidden = false;
+    renderCheckoutGuard(guard, error.message, error.requiresLogin ? checkoutLoginHref() : checkoutReturnHref(),
+      error.requiresLogin ? "로그인하기" : "배송비 다시 확인");
+  }
+
+  let shippingFee;
+  try {
+    shippingFee = await fetchCheckoutShippingFee();
+  } catch (error) {
+    showShippingFeeError(error);
+    return;
+  }
+
   let cartPriceConfirmation = false;
   if(cartSelection) {
     try {
@@ -2298,17 +2355,20 @@ async function initCheckoutPage() {
   let displayedTotal;
   function renderOrderTotal() {
     const quantity = readQuantity();
-    const total = cartSelection
+    const itemsTotal = cartSelection
       ? cartSelection.items.reduce((sum, item) => sum + item.expectedUnitPrice * item.quantity, 0)
       : Number(product.price) * quantity;
+    const total = itemsTotal + shippingFee;
     if (displayedTotal !== total || (!cartSelection && displayedQuantity !== quantity)) clearPurchaseConsent();
     displayedQuantity = quantity;
     displayedTotal = total;
-    const totalText = formatPrice(total);
-    lineTotal.textContent = totalText;
-    subtotal.textContent = totalText;
+    const validTotal = Number.isSafeInteger(total) && total > 0;
+    const totalText = validTotal ? formatPrice(total) : "-";
+    lineTotal.textContent = subtotal.textContent = validTotal ? formatPrice(itemsTotal) : "-";
+    shippingFeeAmount.textContent = formatPrice(shippingFee);
     orderTotal.textContent = totalText;
-    submitButton.textContent = `${totalText} 결제하기`;
+    submitButton.textContent = validTotal ? `${totalText} 결제하기` : "결제 금액 확인";
+    return validTotal;
   }
 
   function setQuantity(quantity) {
@@ -2385,14 +2445,19 @@ async function initCheckoutPage() {
     const shippingAddress = validateShippingAddress();
     const quantity = readQuantity();
     quantityInput.value = String(quantity);
-    renderOrderTotal();
+    if (!renderOrderTotal()) {
+      setCheckoutMessage(messageBox, "결제 금액을 확인할 수 없습니다. 상품 수량을 확인해 주세요.");
+      return;
+    }
     if (!form.reportValidity()) return;
 
+    const confirmedAmount = displayedTotal;
     const payload = {
       recipientName: recipientNameInput.value.trim(),
       phoneNumber: phoneNumberInput.value.trim(),
       shippingAddress,
       customerRequest: selectedCustomerRequest(),
+      expectedShippingFee: shippingFee,
       items: cartSelection ? cartSelection.items.map(i=>({productId:i.productId,quantity:i.quantity})) : [{ productId: product.id, quantity }],
       ...(cartSelection ? {cartItems:cartSelection.items.map(({productId,...item})=>item)} : {}),
     };
@@ -2427,6 +2492,16 @@ async function initCheckoutPage() {
       try {
         result = await requestSubmission(payload);
       } catch (error) {
+        if (error.code === "ORDER_07") {
+          try {
+            shippingFee = await fetchCheckoutShippingFee();
+            clearPurchaseConsent();
+            setCheckoutMessage(messageBox, error.message);
+          } catch (refreshError) {
+            showShippingFeeError(refreshError);
+          }
+          return;
+        }
         const rejected = ["COMMON_01", "ORDER_02", "ORDER_03", "PRODUCTS_06", "CART_01", "CART_02"].includes(error.code);
         if (rejected) {
           if (isFirstSubmission) {
@@ -2462,7 +2537,7 @@ async function initCheckoutPage() {
       }
       submitButton.textContent = "토스페이 여는 중";
       try {
-        await openSubmittedOrder(clientKey);
+        await openSubmittedOrder(clientKey, confirmedAmount);
       } catch (error) {
         if (error.requiresLogin || error.code === "ORDER_06") {
           showSubmissionLookupError(error);

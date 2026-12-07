@@ -63,7 +63,7 @@ class FlywayMigrationTest {
 				.dataSource(url, username, "")
 				.locations("classpath:db/migration")
 				.load();
-		assertThat(allMigrations.migrate().migrationsExecuted).isEqualTo(1);
+		assertThat(allMigrations.migrate().migrationsExecuted).isEqualTo(2);
 
 		try (Connection connection = DriverManager.getConnection(url, username, "");
 			 Statement statement = connection.createStatement();
@@ -94,12 +94,14 @@ class FlywayMigrationTest {
 
 		try (Connection connection = DriverManager.getConnection(url, username, "");
 			 Statement statement = connection.createStatement();
-			 ResultSet resultSet = statement.executeQuery("select stock_state, reservation_expires_at, legacy_shipping_review, submission_key from orders where order_id = 'legacy-order'")) {
+			 ResultSet resultSet = statement.executeQuery("select stock_state, reservation_expires_at, legacy_shipping_review, submission_key, total_amount, shipping_fee from orders where order_id = 'legacy-order'")) {
 			assertThat(resultSet.next()).isTrue();
 			assertThat(resultSet.getString("stock_state")).isEqualTo("LEGACY");
 			assertThat(resultSet.getObject("reservation_expires_at")).isNull();
 			assertThat(resultSet.getBoolean("legacy_shipping_review")).isTrue();
 			assertThat(resultSet.getString("submission_key")).isNull();
+			assertThat(resultSet.getLong("total_amount")).isEqualTo(41_000L);
+			assertThat(resultSet.getLong("shipping_fee")).isZero();
 		}
 
 		try (Connection connection = DriverManager.getConnection(url, username, ""); Statement statement = connection.createStatement();

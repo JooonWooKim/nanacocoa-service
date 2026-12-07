@@ -149,6 +149,14 @@ img {
   gap: 8px;
 }
 
+.order-shortcut {
+  width: auto;
+  padding-inline: 10px;
+  border-radius: 99px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
 .cart-link {
   position: relative;
 }

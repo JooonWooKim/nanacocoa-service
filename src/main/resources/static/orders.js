@@ -62,6 +62,7 @@ function renderOrderHistoryDetail(content, order) {
     ["주문 번호", order.orderId],
     ["주문 일시", order.createdAt.replace("T", " ")],
     ["주문 상태", orderStatusLabels[order.status]],
+    ["배송비", formatPrice(order.shippingFee)],
     ["주문 합계", formatPrice(order.totalAmount)],
     ["결제 결과", orderPaymentLabels[order.paymentResult]],
   ]);

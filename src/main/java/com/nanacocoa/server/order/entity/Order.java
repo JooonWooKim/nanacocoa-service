@@ -68,6 +68,9 @@ public class Order {
 	@Column(name = "total_amount", nullable = false)
 	private Long totalAmount = 0L;
 
+	@Column(name = "shipping_fee", nullable = false, updatable = false)
+	private long shippingFee;
+
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 32)
 	private OrderStatus status = OrderStatus.CREATED;
@@ -155,9 +158,11 @@ public class Order {
 	}
 
 	public static Order createForSubmission(String orderId, Member member, String submissionKey,
-			String recipientName, String phoneNumber, String shippingAddress, String customerRequest) {
+			String recipientName, String phoneNumber, String shippingAddress, String customerRequest, long shippingFee) {
 		Order order = create(orderId, member, recipientName, phoneNumber, shippingAddress, customerRequest);
 		order.submissionKey = submissionKey;
+		order.shippingFee = shippingFee;
+		order.totalAmount = shippingFee;
 		return order;
 	}
 

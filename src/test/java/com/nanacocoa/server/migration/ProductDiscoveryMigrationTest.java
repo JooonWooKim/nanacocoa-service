@@ -29,8 +29,8 @@ class ProductDiscoveryMigrationTest {
                 values (1,'discovery-fixture',1,41000,'CREATED',0,current_timestamp,current_timestamp)
                 """);
         }
-        var flyway = Flyway.configure().dataSource(url, user, "").locations("classpath:db/migration").load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(8);
+        var flyway = Flyway.configure().dataSource(url, user, "").locations("classpath:db/migration").target("14").load();
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
         flyway.validate();
         try (var connection = DriverManager.getConnection(url, user, ""); var sql = connection.createStatement()) {
             try (var product = sql.executeQuery("""

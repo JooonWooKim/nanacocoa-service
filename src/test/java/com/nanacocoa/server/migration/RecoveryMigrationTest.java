@@ -19,8 +19,8 @@ class RecoveryMigrationTest {
             sql.executeUpdate("insert into shipping_addresses (id,member_id,label,recipient_name,phone_number,postal_code,basic_address,detail_address,version) values (1,1,'home','synthetic','010-0000-0000','12345','original basic','detail',0)");
             sql.executeUpdate("insert into shipping_address_books (member_id,revision,default_address_id) values (1,1,1)");
         }
-        var flyway=Flyway.configure().dataSource(url,user,"").locations("classpath:db/migration").load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(9);flyway.validate();
+        var flyway=Flyway.configure().dataSource(url,user,"").locations("classpath:db/migration").target("13").load();
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);flyway.validate();
         try(var connection=DriverManager.getConnection(url,user,"");var sql=connection.createStatement()) {
             try(var rows=sql.executeQuery("select authentication_generation,address from members where id=1")){
                 assertThat(rows.next()).isTrue();assertThat(rows.getLong(1)).isZero();assertThat(rows.getString(2)).isEqualTo("original profile");
@@ -33,7 +33,7 @@ class RecoveryMigrationTest {
             sql.executeUpdate("update members set authentication_generation=1 where id=1");
         }
         // 새 연결과 Flyway 인스턴스에서도 이미 사용한 토큰·제한·세대가 유지된다.
-        Flyway.configure().dataSource(url,user,"").locations("classpath:db/migration").load().validate();
+        Flyway.configure().dataSource(url,user,"").locations("classpath:db/migration").target("13").load().validate();
         try(var connection=DriverManager.getConnection(url,user,"");var sql=connection.createStatement()) {
             try(var rows=sql.executeQuery("select authentication_generation from members where id=1")){rows.next();assertThat(rows.getLong(1)).isEqualTo(1);}
             try(var rows=sql.executeQuery("select consumed from password_recovery_tokens")){rows.next();assertThat(rows.getBoolean(1)).isTrue();}
