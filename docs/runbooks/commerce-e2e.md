@@ -18,8 +18,40 @@ E2E_READY가 출력되면 브라우저에서 http://127.0.0.1:18082/checkout.htm
 
 이 작업은 application-e2e 설정 이름으로 실행하며 기존 비공개 application.yml과 .env를
 읽지 않는다. 명령행에서 test 프로필·H2·Flyway·JPA validate·mock 이미지 저장소를 고정한다.
-실제 PG와 자동 복구·주문 만료·가입은 끄고 합성 RETURN 정책만 테스트 메모리에서 설정한다.
+실제 PG와 자동 복구·주문 만료는 끈다. 기본 실행에서는 신규 가입을 끄고 합성 RETURN 정책을 테스트 메모리에서 설정한다.
 정책 test-only-v1은 실제 운영 승인이 아니다.
+
+## 신규 회원 가입과 결제
+
+새 메모리 DB에서부터 시작하려면 이 테스트 서버를 종료한 뒤 합성 약관 옵션으로 다시 실행한다.
+
+```sh
+./gradlew commerceE2e --args='--signup-fixture'
+```
+
+별도 터미널에서 Playwright Core를 사용할 수 있는 Node.js와 Chrome 또는 Chromium으로 실행한다. 필요하면 `PLAYWRIGHT_CORE_MODULE`에 설치된 모듈 경로를, `CHROME_EXECUTABLE`에 브라우저 실행 파일 경로를 지정한다.
+
+```sh
+mkdir -p build/e2e
+node src/test/js/commerce-signup-browser.cjs > build/e2e/mvp-signup-checkout.json
+```
+
+필수 동의 누락 시 가입이 거부된 계정으로 상품 상세에서 바로 구매를 선택하고, 가입·로그인 후 같은 상품의 주문서로 돌아온다. 상품 두 개를 바로 구매해 상품 합계 82,000원, 두 상품의 장바구니 구매에서 83,000원에 주문당 배송비를 한 번 더한다. 주문 상세 새로고침과 타 회원 접근 차단, 승인 호출 1회, 재고 차감 및 예약 해제, 장바구니 정리, 출고·반품 후 최초 결제 전액 환불을 확인한다. 결과에는 시나리오별 판정과 합계만 기록한다.
+
+배송비·사이트 알림을 검증하는 격리 실행은 아래 설정을 사용한다. 브라우저의 첫 배송비 조회를 이전 값으로 재현해 주문이 거부되고, 최신 금액과 새 동의로 재시도하는지 확인한다. `MVP_E2E_VIEWPORT_WIDTH`에 `390`과 `1280`을 각각 지정해 실행한다.
+
+```sh
+SHIPPING_FLATFEEWON=3000 \
+SPRING_APPLICATION_JSON='{"notifications":{"enabled":true,"starts-at":"2000-01-01T00:00:00Z","initial-delay":500,"fixed-delay":500}}' \
+./gradlew commerceE2e --args='--signup-fixture'
+```
+
+```sh
+MVP_E2E_SHIPPING_FEE_WON=3000 MVP_E2E_VERIFY_NOTIFICATIONS=true MVP_E2E_VIEWPORT_WIDTH=390 \
+node src/test/js/commerce-signup-browser.cjs > build/e2e/mvp-shipping-fee-mobile.json
+```
+
+배송비 3,000원 실행의 합계는 바로 구매 85,000원, 장바구니 86,000원이다. 금액별 승인·환불 실패와 복구를 대조하는 기존 HTTP 6개는 배송비 기본값으로 별도 기동해 실행한다.
 
 ## 가상 데이터와 시나리오
 

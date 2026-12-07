@@ -18,6 +18,7 @@ public class OrderResponse {
 	private String shippingAddress;
 	private String customerRequest;
 	private Long totalAmount;
+	private long shippingFee;
 	private OrderStatus status;
 	private List<OrderItemResponse> items;
 	private LocalDateTime createdAt;
@@ -33,6 +34,7 @@ public class OrderResponse {
 				order.getShippingAddress(),
 				order.getCustomerRequest(),
 				order.getTotalAmount(),
+				order.getShippingFee(),
 				order.getStatus(),
 				order.getItems().stream().map(OrderItemResponse::from).toList(),
 				order.getCreatedAt(), order.getReservationExpiresAt(), order.getStockState(),
@@ -40,4 +42,6 @@ public class OrderResponse {
 						&& order.getReservationExpiresAt() != null && !order.reservationExpired(LocalDateTime.now())
 		);
 	}
+
+	public record CheckoutFee(long shippingFee) {}
 }

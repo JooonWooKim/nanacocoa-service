@@ -1,9 +1,11 @@
 package com.nanacocoa.server.order.service;
 
+import com.nanacocoa.server.cart.service.CartCheckoutService;
 import com.nanacocoa.server.common.exception.NanacocoaException;
 import com.nanacocoa.server.common.userdetails.UserDetailsImpl;
 import com.nanacocoa.server.member.entity.Member;
 import com.nanacocoa.server.member.repository.MemberRepository;
+import com.nanacocoa.server.order.config.CheckoutShippingProperties;
 import com.nanacocoa.server.order.dto.reqeust.CreateOrderRequest;
 import com.nanacocoa.server.order.dto.reqeust.OrderItemRequest;
 import com.nanacocoa.server.order.dto.response.OrderResponse;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
@@ -24,6 +27,7 @@ import java.util.Optional;
 
 import static com.nanacocoa.server.common.exception.ErrorCode.AUTHENTICATION_REQUIRED;
 import static com.nanacocoa.server.common.exception.ErrorCode.INVALID_ORDER_ITEMS;
+import static com.nanacocoa.server.common.exception.ErrorCode.ORDER_SHIPPING_FEE_CHANGED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -48,20 +52,69 @@ class OrderServiceTest {
 
 	@Mock
 	private ShippingService shippingService;
+	@Mock
+	private CartCheckoutService cartCheckout;
 	private OrderService orderService;
+	private final CheckoutShippingProperties checkoutShipping = new CheckoutShippingProperties();
 	private Member member;
 	private UserDetailsImpl userDetails;
 
 	@BeforeEach
 	void setUp() {
-		orderService = new OrderService(org.mockito.Mockito.mock(com.nanacocoa.server.cart.service.CartCheckoutService.class), orderRepository, productsRepository, memberRepository,
-				new OrderInventoryService(productsRepository, org.mockito.Mockito.mock(com.nanacocoa.server.order.repository.ReturnRequestRepository.class), new com.nanacocoa.server.order.config.ReturnPolicy(), org.mockito.Mockito.mock(com.nanacocoa.server.products.service.RestockEventRecorder.class)), paymentRepository, paymentCancellationRepository, shippingService, org.mockito.Mockito.mock(ReturnRequestService.class));
+		orderService = new OrderService(cartCheckout, orderRepository, productsRepository, memberRepository,
+				new OrderInventoryService(productsRepository, org.mockito.Mockito.mock(com.nanacocoa.server.order.repository.ReturnRequestRepository.class), new com.nanacocoa.server.order.config.ReturnPolicy(), org.mockito.Mockito.mock(com.nanacocoa.server.products.service.RestockEventRecorder.class)), paymentRepository, paymentCancellationRepository, shippingService, org.mockito.Mockito.mock(ReturnRequestService.class), checkoutShipping);
 		member = Member.builder()
 				.email("buyer@example.com")
 				.name("구매자")
 				.password("encoded")
 				.build();
 		userDetails = new UserDetailsImpl(member, member.getEmail());
+	}
+
+	@Test
+	void storesOneShippingFeeAndReplaysTheSameAmountAfterTheFeeChanges() {
+		checkoutShipping.setFlatFeeWon(3_000L);
+		assertThat(orderService.checkoutFee(userDetails).shippingFee()).isEqualTo(3_000L);
+		Products cocoa = product("코코아", 41_000L);
+		setId(cocoa, 1L);
+		when(memberRepository.findByEmailForUpdate(member.getEmail())).thenReturn(Optional.of(member));
+		when(productsRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(cocoa));
+		var saved = ArgumentCaptor.forClass(Order.class);
+		when(orderRepository.saveAndFlush(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		var request = new CreateOrderRequest("구매자", "010-0000-0000", "테스트 주소", null,
+				List.of(new OrderItemRequest(1L, 2)), null, 3_000L);
+
+		var created = orderService.createOrder(request, KEY, null, userDetails);
+		assertThat(created.order().getTotalAmount()).isEqualTo(85_000L);
+		assertThat(created.order().getShippingFee()).isEqualTo(3_000L);
+		verify(orderRepository).saveAndFlush(saved.capture());
+
+		checkoutShipping.setFlatFeeWon(4_000L);
+		when(orderRepository.findByMemberIdAndSubmissionKey(member.getId(), KEY)).thenReturn(Optional.of(saved.getValue()));
+		when(cartCheckout.matches(saved.getValue(), request)).thenReturn(true);
+		var replay = orderService.createOrder(request, KEY, null, userDetails);
+		assertThat(replay.created()).isFalse();
+		assertThat(replay.order().getOrderId()).isEqualTo(created.order().getOrderId());
+		assertThat(replay.order().getTotalAmount()).isEqualTo(85_000L);
+		assertThat(replay.order().getShippingFee()).isEqualTo(3_000L);
+		verify(productsRepository).findByIdForUpdate(1L);
+	}
+
+	@Test
+	void rejectsMissingOrStaleShippingFeeBeforeTakingStock() {
+		checkoutShipping.setFlatFeeWon(3_000L);
+		when(memberRepository.findByEmailForUpdate(member.getEmail())).thenReturn(Optional.of(member));
+		var items = List.of(new OrderItemRequest(1L, 2));
+		var missing = new CreateOrderRequest("구매자", "010-0000-0000", "테스트 주소", null, items);
+		var stale = new CreateOrderRequest("구매자", "010-0000-0000", "테스트 주소", null, items, null, 1_000L);
+
+		for (var request : List.of(missing, stale)) {
+			assertThatThrownBy(() -> orderService.createOrder(request, KEY, null, userDetails))
+					.isInstanceOfSatisfying(NanacocoaException.class,
+							error -> assertThat(error.getErrorCode()).isEqualTo(ORDER_SHIPPING_FEE_CHANGED));
+		}
+		verify(productsRepository, never()).findByIdForUpdate(any());
+		verify(orderRepository, never()).saveAndFlush(any(Order.class));
 	}
 
 	@Test

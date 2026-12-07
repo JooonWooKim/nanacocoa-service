@@ -8,6 +8,7 @@ import com.nanacocoa.server.common.userdetails.UserDetailsImpl;
 import com.nanacocoa.server.member.entity.Member;
 import com.nanacocoa.server.member.repository.MemberRepository;
 import com.nanacocoa.server.order.dto.reqeust.CreateOrderRequest;
+import com.nanacocoa.server.order.config.CheckoutShippingProperties;
 import com.nanacocoa.server.order.dto.reqeust.OrderItemRequest;
 import com.nanacocoa.server.order.dto.response.OrderHistoryResponse;
 import com.nanacocoa.server.order.dto.response.OrderHistoryResponse.PaymentResult;
@@ -40,6 +41,7 @@ import static com.nanacocoa.server.common.exception.ErrorCode.INVALID_REQUEST;
 import static com.nanacocoa.server.common.exception.ErrorCode.NOT_FOUND_ORDER;
 import static com.nanacocoa.server.common.exception.ErrorCode.INVALID_ORDER_ITEMS;
 import static com.nanacocoa.server.common.exception.ErrorCode.ORDER_CHECKOUT_ACCOUNT_CHANGED;
+import static com.nanacocoa.server.common.exception.ErrorCode.ORDER_SHIPPING_FEE_CHANGED;
 import static com.nanacocoa.server.common.exception.ErrorCode.ORDER_SUBMISSION_CONFLICT;
 
 @Service
@@ -59,6 +61,12 @@ public class OrderService {
 	private final PaymentCancellationRepository paymentCancellationRepository;
 	private final ShippingService shippingService;
     private final ReturnRequestService returnRequests;
+	private final CheckoutShippingProperties checkoutShipping;
+
+	public OrderResponse.CheckoutFee checkoutFee(UserDetailsImpl userDetails) {
+		if (userDetails == null) throw new NanacocoaException(AUTHENTICATION_REQUIRED);
+		return new OrderResponse.CheckoutFee(checkoutShipping.getFlatFeeWon());
+	}
 
 	@Transactional(readOnly = true)
 	public OrderHistoryResponse.OrderPage listOrders(String pageValue, UserDetailsImpl userDetails) {
@@ -150,6 +158,11 @@ public class OrderService {
 			return new Submission(OrderResponse.from(order), false);
 		}
 
+		long shippingFee = checkoutShipping.getFlatFeeWon();
+		if (Objects.requireNonNullElse(request.getExpectedShippingFee(), 0L) != shippingFee) {
+			throw new NanacocoaException(ORDER_SHIPPING_FEE_CHANGED);
+		}
+
 		List<Long> productIds = request.getItems().stream().map(OrderItemRequest::getProductId).toList();
 		Map<Long, Products> productsById = new HashMap<>();
 		// 하나의 트랜잭션에서 상품 ID 순서로 잠가 다중 상품 교착과 초과 판매를 방지합니다.
@@ -167,7 +180,8 @@ public class OrderService {
 				request.getRecipientName().strip(),
 				request.getPhoneNumber().strip(),
 				request.getShippingAddress().strip(),
-				normalizeCustomerRequest(request.getCustomerRequest())
+				normalizeCustomerRequest(request.getCustomerRequest()),
+				shippingFee
 		);
 		for (OrderItemRequest item : request.getItems()) {
 			Products product = productsById.get(item.getProductId());

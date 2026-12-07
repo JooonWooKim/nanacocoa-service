@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | 상태 | 기술 개발·검증 우선 · 판매자 운영 기준 협의는 후순위 대기(실제 출시 전 필수) |
-| 기준일 | 2026-12-07 확인한 원격 `main` `85bd9c38f112ef711beaa0d1490ed79ed3bef86a` · [PR #110](https://github.com/JooonWooKim/nanacocoa-service/pull/110) 병합 |
+| 기준일 | 2026-12-07 확인한 원격 `main` `6d993b118445f661040ae76edafa9711d23c794e` · [PR #112](https://github.com/JooonWooKim/nanacocoa-service/pull/112) 병합 |
 | 대상 | 구매 회원, 배송·환불 운영자, 출시 승인 담당자 |
 | 배송 운영 UI 기준 | [이슈 #79](https://github.com/JooonWooKim/nanacocoa-service/issues/79) · [PR #81](https://github.com/JooonWooKim/nanacocoa-service/pull/81)로 `main` 반영 (`e377995`) |
 | FAQ UI 기준 | [이슈 #75](https://github.com/JooonWooKim/nanacocoa-service/issues/75) · [PR #76](https://github.com/JooonWooKim/nanacocoa-service/pull/76)로 `main` 반영 (`bcf77f1`) |
@@ -34,7 +34,8 @@
 | OPS-INCIDENT-LIVE-PILOT | P1 · main 반영 완료 / 실제 인수 BLOCKED | [장애 분석 실제 모델 파일럿](incident-analysis-live-pilot-prd.md) | [이슈 #63](https://github.com/JooonWooKim/nanacocoa-service/issues/63) · `feature/63` · 명시적 로컬 실행, 합성 장애 3종, 후보·근거 검증과 호출 한도 | 모의 HTTP 11개 통과. 전용 키 미설정으로 실제 호출 0회. [PR #64](https://github.com/JooonWooKim/nanacocoa-service/pull/64) 병합 · H2·MySQL PR 검사 통과. 실제 인수 대기 |
 | SEC | P0 | [세션 보안](session-security-prd.md) | PR #15 병합. 세션 쓰기 전반의 CSRF 보호, POST 로그아웃, 로그인 세션 ID 회전 구현 | 이슈 #32 기술 회귀 완료. 배포 대상 최종 검증은 별도 |
 | PAY | P0 | [결제 환경 분리와 모의 PG 검증](payment-environment-prd.md) | 결제 승인·취소·조회·복구 구현. PR #17의 환경 분리·모의 PG와 PR #21의 주문 제출 멱등성 병합. [PR #23](https://github.com/JooonWooKim/nanacocoa-service/pull/23)으로 [미확정 거래 운영 조회·개별 복구](payment-operations-prd.md) 구현·검증 및 main 반영 완료 | 미확정 거래 점검 담당자·문의 대응 절차 승인, 모의 PG·RETURN 기술 종단 검증은 이슈 #32에서 완료. 운영 설정·배포 대상 인수 별도 |
-| POLICY | 구현 완료 · 기술 회귀 우선 / 운영 확정 후순위 | [서비스 안내·약관·가입 동의](service-policy-prd.md) | [이슈 #28](https://github.com/JooonWooKim/nanacocoa-service/issues/28)의 정책 조회·원문 보존·가입 동의 검증/원자적 저장·화면을 구현. 후속 파일 조회 전환과 V10 이력 이행까지 [PR #29](https://github.com/JooonWooKim/nanacocoa-service/pull/29)으로 main 반영 완료 | 기술 회귀 검증 우선. 원문·필수 항목·기존 회원 적용 및 배송/반품 조건 확정·정책 대조·가입 활성화는 판매자 협의 후 진행(출시 전 필수) |
+| 첫 판매 구매 동선·배송비 | P0 · 로컬 구현 | [첫 판매 인수 계획](../exec-plans/active/mvp-first-sale-release.md) | 상품 선택 후 가입·로그인해 주문서로 복귀. 서버가 주문당 고정 배송비를 저장하고 최초 결제 총액을 승인·전체 환불에 사용. V22로 기존 주문 총액 보존 | [판매자 정책·배송비 승인](mvp-seller-policy-draft.md), 최종 후보 품질·사전점검 및 제한 실구매 |
+| POLICY | 구현 완료 · 판매자 승인 대기 | [서비스 안내·약관·가입 동의](service-policy-prd.md) | [이슈 #28](https://github.com/JooonWooKim/nanacocoa-service/issues/28)의 정책 조회·원문 보존·가입 동의 검증/원자적 저장·화면을 구현. 파일 조회 전환과 V10 이력 이행은 [PR #29](https://github.com/JooonWooKim/nanacocoa-service/pull/29)로 main 반영. 첫 출시 승인표와 원문 초안을 작성 | 원문·필수 항목·배송비·반품 조건 승인 및 운영 설정 대조 후 가입 활성화 |
 | RETURN | P0 출시 검증 | [취소·반품·환불](cancellation-return-prd.md) | [이슈 #26](https://github.com/JooonWooKim/nanacocoa-service/issues/26)의 신청·운영 승인·회수·검수·환불·복구·재입고 및 재신청 키 수정이 [PR #27](https://github.com/JooonWooKim/nanacocoa-service/pull/27)으로 main 반영 완료. Codex 재리뷰 지적 없음 | 브라우저 확인창·환불·재입고 및 기술 종단은 이슈 #32에서 완료. 정책 승인·설정·운영 활성화 별도 |
 | RETURN-WORK-QUEUE | P0 운영 후속 · 구현 및 기술 검증 완료 · main 반영 | [운영자 취소·반품 대기 작업함](return-work-queue-prd.md) | [이슈 #95](https://github.com/JooonWooKim/nanacocoa-service/issues/95) · [PR #96](https://github.com/JooonWooKim/nanacocoa-service/pull/96) 병합 · 단계별 대기 집계와 접수 순서 조회. Java 283개·격리 MySQL 72개·Chrome PASS | 배포 대상 정책·업무 인수 |
 | STOCK | P0 출시 검증 | 재고·품절 관리 | PR #9 병합. 재고 예약·판매 확정·해제·검수 재입고 구현 | RETURN·PAY 기술 회귀는 이슈 #32에서 완료. 배포 대상 실재고 대조·등록과 판매 활성화는 대기 |
@@ -43,7 +44,7 @@
 | STOCK-CSV-RECONCILE | P0 출시 검증 후속 · 구현 및 기술 검증 완료 · main 반영 | [운영자 실재고 CSV 대조](inventory-csv-reconcile-prd.md) | [이슈 #105](https://github.com/JooonWooKim/nanacocoa-service/issues/105) · [PR #106](https://github.com/JooonWooKim/nanacocoa-service/pull/106) 병합 · 파일과 현재 판매 가능 수량을 읽기 전용으로 대조. Java 292개·격리 MySQL 81개·Chrome 및 GitHub 품질 검사 통과 | 배포 대상의 실재고 대조·등록과 판매 활성화 |
 | STOCK-CSV-ADJUSTMENT | P0 출시 검증 후속 · 구현 및 기술 검증 완료 · main 반영 | [운영자 실재고 CSV 선택 조정](inventory-csv-adjustment-prd.md) | [이슈 #107](https://github.com/JooonWooKim/nanacocoa-service/issues/107) · [PR #108](https://github.com/JooonWooKim/nanacocoa-service/pull/108) 병합 · 차이 행 선택과 확인, 기존 버전 검사와 조정 이력. Java 293개·격리 MySQL 82개·Chrome 및 GitHub 품질 검사 통과 | 배포 대상의 실재고 대조·등록과 판매 활성화 |
 | STOCK-SALE-ACTIVATION | P0 출시 검증 후속 · 구현 및 기술 검증 완료 · main 반영 | [운영자 판매 활성화 대상 점검 및 선택 적용](inventory-sale-activation-prd.md) | [이슈 #109](https://github.com/JooonWooKim/nanacocoa-service/issues/109) · [PR #110](https://github.com/JooonWooKim/nanacocoa-service/pull/110) 병합 · 판매 중지·양수 재고 상품 후보 조회와 선택 전환, 버전 검사 및 조정 이력. Java 296개·격리 MySQL 85개·Chrome 및 GitHub 품질 검사 통과 | 배포 대상 V21 적용·실재고 대조와 등록·판매 승인 및 활성화 |
-| STOCK-ACCEPTANCE-RECONCILE | P0 출시 검증 후속 · 로컬 구현 및 기술 검증 완료 · main 반영 대기 | [재고·판매 상태 출시 인수 대조](inventory-acceptance-reconcile-prd.md) | [이슈 #111](https://github.com/JooonWooKim/nanacocoa-service/issues/111) · `main` `85bd9c3` 기준 `feature/111` · 기대 수량과 공개 판매 상태 대조, 결과 JSON 저장. Java 299개·격리 MySQL 88개·Chrome 통과 | 변경 검토·병합, 배포 대상의 실제 재고·판매·구매 인수 |
+| STOCK-ACCEPTANCE-RECONCILE | P0 출시 검증 후속 · 구현 및 기술 검증 완료 · main 반영 | [재고·판매 상태 출시 인수 대조](inventory-acceptance-reconcile-prd.md) | [이슈 #111](https://github.com/JooonWooKim/nanacocoa-service/issues/111) · [PR #112](https://github.com/JooonWooKim/nanacocoa-service/pull/112) 병합 · 기대 수량과 공개 판매 상태 대조, 결과 JSON 저장. Java 299개·격리 MySQL 88개·Chrome 및 GitHub 품질 검사 통과 | 배포 대상의 실제 재고·판매·구매 인수 |
 | ORDER | P0 출시 검증 | 내 주문 목록·상세 조회 | PR #11 병합. [본인 주문 목록·상세](order-history-prd.md) 구현 및 배송 조회 연결 | RETURN 상태·소유권·재로그인·기존 주문 기술 회귀 완료. 배포 대상 인수 별도 |
 | SHIP | P0 출시 검증 | 배송 관리 | 배송 구현 커밋 `125e46e`와 [Tabler 운영 UI](shipping-admin-ui-prd.md) [PR #81](https://github.com/JooonWooKim/nanacocoa-service/pull/81)가 main에 병합 | 기존 V6·SEC·RETURN 회귀와 UI 브라우저·배송 집중 테스트 PASS. 운영 택배사 설정·실데이터 대조·배포 인수 |
 | SHIP-CSV-CHECK | P0 배송 운영 후속 · 구현 및 기술 검증 완료 · main 반영 | [출고 송장 CSV 사전검사](shipping-csv-check-prd.md) | [이슈 #97](https://github.com/JooonWooKim/nanacocoa-service/issues/97) · [PR #98](https://github.com/JooonWooKim/nanacocoa-service/pull/98) 병합 · 기존 출고 기준에 따른 행별 검증과 상세 연결. Java 284개·격리 MySQL 73개·Chrome PASS | 배포 대상 택배사 설정·실제 송장 파일 확인 |
@@ -68,12 +69,12 @@
 6. [배포 후보 격리 리허설](release-rehearsal-prd.md)은 [PR #68](https://github.com/JooonWooKim/nanacocoa-service/pull/68)로 main에 반영됐다. 출시 후보가 확정되면 해당 SHA의 `REHEARSAL` 행을 발급해 운영 배포 사전점검에 넣는다.
    [증거 수집 명령](release-evidence-prd.md)은 같은 후보의 GitHub `QUALITY` 행을 대조해 이 입력을 생성한다. [병합 후 Quality 실행](https://github.com/JooonWooKim/nanacocoa-service/actions/runs/45945499074)의 아티팩트를 내려받아 BASELINED 보존을 확인했다.
    [롤백 리허설](release-rollback-prd.md)은 후보 이행 전후의 결제 키·멱등성 정보 보존을 확인하고, 이전 버전 앱으로 복원된 주문을 읽어 배포 승인 검토에 필요한 기술 증거를 남긴다.
-7. 판매자와 협의할 수 있게 되면 아래 후순위 운영 작업을 재개한다. 확정한 조건을 문서·서버 설정과 대조하고 실제 데이터 등록, 전체 인스턴스 배포·최종 운영 검증을 거쳐 출시한다. 승인·설정 전에는 신규 가입·RETURN 신규 신청/처리·실거래를 활성화하지 않는다.
+7. [첫 판매 정책 초안과 승인표](mvp-seller-policy-draft.md)의 판매자 정보, 가입 동의, 배송비·출고·취소·반품·환불 조건을 우선 확인한다. 승인 원문과 서버 설정을 대조하고 실재고와 배포 대상의 결제 설정을 인수한 뒤, 같은 후보로 사전점검을 다시 실행한다.
 8. [이슈 #85](https://github.com/JooonWooKim/nanacocoa-service/issues/85)의 FAQ 초안 편집과 미리보기는 [PR #86](https://github.com/JooonWooKim/nanacocoa-service/pull/86)로 main에 반영됐다. 검토용 파일을 내보낼 수 있고, 공개 FAQ는 검토 후 배포한 카탈로그를 계속 사용한다. 운영 인수는 남아 있다.
 9. [이슈 #105](https://github.com/JooonWooKim/nanacocoa-service/issues/105)의 실재고 CSV 대조가 [PR #106](https://github.com/JooonWooKim/nanacocoa-service/pull/106)으로 `main`에 반영됐다. 재고 화면에서 조회 시점의 판매 가능 수량과 차이를 확인한 뒤 기존 상품별 등록을 진행한다. 배포 대상의 V21 적용·실재고 대조·등록·판매 활성화는 남아 있다.
 10. [이슈 #107](https://github.com/JooonWooKim/nanacocoa-service/issues/107)의 실재고 CSV 선택 조정이 [PR #108](https://github.com/JooonWooKim/nanacocoa-service/pull/108)으로 `main`에 반영됐다. 대조 후 운영자가 고른 행을 기존 재고 저장과 조정 이력에 연결하며 충돌과 응답 유실을 행별로 확인할 수 있다. 배포 대상의 V21 적용·실재고 대조·등록·판매 활성화는 남아 있다.
 11. [이슈 #109](https://github.com/JooonWooKim/nanacocoa-service/issues/109)의 판매 활성화 대상 조회와 선택 전환이 [PR #110](https://github.com/JooonWooKim/nanacocoa-service/pull/110)으로 `main`에 반영됐다. 운영자가 실재고를 등록하고 판매 승인을 확인한 상품을 골라 전환한다. 배포 대상의 실제 판매 활성화는 남아 있다.
-12. [이슈 #111](https://github.com/JooonWooKim/nanacocoa-service/issues/111)의 재고·판매 상태 인수 대조를 `feature/111`에 구현하고 기술 검증을 마쳤다. 운영자가 검토 목록의 기대 수량과 공개 판매 상태를 조회 시점의 값과 비교하고 JSON 결과를 보관할 수 있다. `main` 병합과 배포 대상 인수는 남아 있다.
+12. [이슈 #111](https://github.com/JooonWooKim/nanacocoa-service/issues/111)의 재고·판매 상태 인수 대조가 [PR #112](https://github.com/JooonWooKim/nanacocoa-service/pull/112)로 `main`에 반영됐다. 운영자가 검토 목록의 기대 수량과 공개 판매 상태를 조회 시점의 값과 비교하고 JSON 결과를 보관할 수 있다. 실제 배포 대상 인수는 남아 있다.
 
 [이슈 #89](https://github.com/JooonWooKim/nanacocoa-service/issues/89)의 결제·환불 현황 요약을 `feature/89`에서 구현·검증했다. 기존 개별 복구 화면에서 전체 미확정 건수, 최장 지연과 대상 목록을 확인할 수 있다. [PR #90](https://github.com/JooonWooKim/nanacocoa-service/pull/90)으로 `main`에 반영했다. 배포 대상 환경에서 현황 표시와 조회 성능 확인이 남아 있다.
 
@@ -144,7 +145,7 @@ JS/Python 검증이 PASS다. 최종 check는 기존 구조/보안 예외만 BASE
 | 운영 정책 원문 작성·검토·적용 | 위 기준 확정 후 진행 | 이용약관·개인정보·선택 수신·판매자·배송/반품 안내를 파일로 작성하고 승인·버전 대조 |
 | 운영 설정·가입 및 거래 활성화 | 정책 승인·최종 출시 검증 후 진행 | 운영 DB 원문 이행, 설정 대조·실재고 등록·배포 확인 후 명시적 활성화 |
 
-첫 출시 범위는 회원 바로 구매, 주문당 송장 1개, 주문 전체 취소·반품·환불로 제안한다. 출시 메뉴는 실제 동작하는 화면과 문의 경로로 연결한다. 부분 출고·부분 환불과 자동 배송 상태 수집은 후속 범위에서 검토한다. 회원 장바구니는 P1 이슈 #34에서 로컬 구현·검증하며 main 반영과 첫 출시 포함 여부는 별도다.
+첫 출시 범위는 회원 바로 구매, 주문당 고정 배송비와 송장 1개, 주문 전체 취소·반품·환불, 결제·출고·환불 사이트 알림이다. 상품·가입·내 주문·정책·문의로 구매 경로를 구성하고 접수 당시 상품 대금과 배송비를 결제·전체 환불에 사용한다. 장바구니는 기존 경로로 제공한다. 부분 출고·부분 환불과 자동 배송 상태 수집은 후속 범위다. [정책 초안과 승인표](mvp-seller-policy-draft.md)
 
 ## OPS-HEALTH · 상태 확인 계약 정비
 
@@ -290,6 +291,12 @@ H2·격리 MySQL 상품 탐색 10개와 Chrome 화면·탐색 회귀가 PASS다.
 - [ ] 임시 MySQL 8.4에서 Flyway와 JPA 검증, 기존 주문 이행, 백업·복원을 확인한다. 테스트는 실제 Toss Payments·S3를 호출하지 않는다.
 - [ ] 운영자가 배송·취소·반품·환불 정책, 고객 안내 문구, 미확정 거래 확인 및 대응 절차를 승인한다.
 
+### 2026-12-07 첫 판매 구매 동선과 배송비
+
+기준은 원격 `main` `6d993b1`과 동일한 구현 시작 시점의 로컬 기반이다. 로컬 `feature/111`에서 상품 선택 후 가입·로그인 복귀, 배송비 조회·재확인, 결제 완료에서 주문 상세 이동을 구현했다. `V22`는 주문에 배송비를 추가하고 기존 주문 총액을 보존한다. 새 주문은 접수 당시 배송비를 `totalAmount`에 포함하고 재시도·결제·전체 환불에 같은 금액을 사용한다.
+
+Java 302개와 격리 MySQL 8.4 89개를 통과했다. 모의 PG를 사용한 Chrome 390px·1280px에서 각 7개 시나리오를 검증했다. 바로 구매 85,000원과 장바구니 86,000원을 승인했고, 바로 구매의 전액 환불과 사이트 알림을 확인했다. 판매자 승인 원문·배송비, 최종 출시 후보의 원격 `QUALITY`·격리 리허설과 운영 실결제·배포 증거는 대기 중이다. [첫 판매 실행 기록](../exec-plans/active/mvp-first-sale-release.md)
+
 구현에는 기존 Controller → Service/Facade → Repository 흐름과 `SuccessMessage`, `NanacocoaException`, `ErrorCode`를 적용한다. 스키마 변경은 새 Flyway 버전으로 추가하고 결제·재고·배송 경합은 집중 테스트와 평가 카탈로그에 연결한다. 로그와 검증 증거에는 결제 키, 세션 값, 고객 주소·연락처 원문을 남기지 않는다.
 
 ### 2026-11-24 공용 설정 검증 결과
@@ -303,6 +310,12 @@ H2·격리 MySQL 상품 탐색 10개와 Chrome 화면·탐색 회귀가 PASS다.
 ### 2026-11-25 최신 main 격리 재검증
 
 `34f9153`에서 Chrome 합성 가입·로그인, 저장 배송지, 복수 상품 83,000원과 바로 구매 41,000원 모의 결제를 재검증했다. 승인 호출은 주문당 한 번이었고 동일 주문 제출 키의 만료 시각이 일치했다. 격리 Compose의 재시작·백업·복원과 병합 후 GitHub 품질 검사도 통과했다. 구매 기능 6/6, 배포 준비 2/6을 확인했으며 판매자 정책 승인, 운영 서버·실재고 인수, 운영 결제 검증, 최종 배포·공개가 남아 있다. [main 품질 검사](https://github.com/JooonWooKim/nanacocoa-service/actions/runs/45515506630)
+
+### 2026-12-07 신규 회원 가입·결제 재검증
+
+원격 `main` `6d993b1`과 동일한 앱 소스로 Chrome의 신규 회원 구매 경로 6/6을 확인했다. 필수 동의 누락 요청은 거부됐고 선택 수신을 거절한 합성 회원은 가입·로그인했다. 같은 브라우저에서 바로 구매 41,000원과 장바구니 두 상품 83,000원의 모의 결제를 완료했다. 주문별 승인 1회, 수량만큼 재고 차감, 예약 수량 정리, 주문 상세 재조회와 타 회원 접근 차단을 확인했다. [실행 기록](../exec-plans/completed/mvp-signup-checkout-e2e.md)
+
+이 검증의 구매 경로 통과율은 100%이며 마지막 배포 준비 집계는 2/6이다. 현 후보의 원격 품질 결과는 `BASELINED`로 확인했다. 동일 후보의 기준선 승인·격리 리허설과 판매자 정책 승인, 운영 대상·실재고 인수, 운영 결제 검증, 배포 승인·롤백 준비는 운영 증거로 추적한다. [현 후보 품질 검사](https://github.com/JooonWooKim/nanacocoa-service/actions/runs/47714610330)
 
 ### 2026-11-26 운영 배포 사전점검 결과
 

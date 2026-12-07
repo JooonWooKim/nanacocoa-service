@@ -9,7 +9,7 @@ import java.util.Comparator;
 import java.util.List;
 
 public record OrderHistoryResponse(
-		String orderId, LocalDateTime createdAt, OrderStatus status, long totalAmount,
+		String orderId, LocalDateTime createdAt, OrderStatus status, long totalAmount, long shippingFee,
 		String recipientName, String phoneNumber, String shippingAddress, String customerRequest,
 		List<OrderItemResponse> items, PaymentResult paymentResult, ShippingResponse.Tracking shipping,
         ReturnResponse.OrderView returns) {
@@ -17,7 +17,7 @@ public record OrderHistoryResponse(
 	public static OrderHistoryResponse from(Order order, PaymentResult paymentResult, ShippingResponse.Tracking shipping,
             ReturnResponse.OrderView returns) {
 		return new OrderHistoryResponse(order.getOrderId(), order.getCreatedAt(), order.getStatus(),
-				order.getTotalAmount(), order.getRecipientName(), order.getPhoneNumber(),
+				order.getTotalAmount(), order.getShippingFee(), order.getRecipientName(), order.getPhoneNumber(),
 				order.getShippingAddress(), order.getCustomerRequest(),
 				order.getItems().stream().sorted(Comparator.comparing(OrderItem::getId))
 						.map(OrderItemResponse::from).toList(),

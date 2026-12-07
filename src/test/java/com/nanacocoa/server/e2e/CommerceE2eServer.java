@@ -26,20 +26,26 @@ import java.util.*;
 /** 테스트 runtime에서만 실행. 운영 jar·기본 test 작업에서는 시작하지 않는다. */
 public class CommerceE2eServer {
     public static void main(String[] args) {
+        boolean signupFixture = args.length == 1 && "--signup-fixture".equals(args[0]);
+        if (args.length != 0 && !signupFixture) {
+            throw new IllegalArgumentException("commerceE2e accepts only --signup-fixture");
+        }
+        var options = new ArrayList<>(List.of(
+            "--spring.config.name=application-e2e", "--server.address=127.0.0.1", "--server.port=18082",
+            "--spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2",
+            "--spring.datasource.url=jdbc:h2:mem:commerce_e2e;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+            "--spring.datasource.driver-class-name=org.h2.Driver", "--spring.datasource.username=sa",
+            "--spring.datasource.password=", "--spring.flyway.enabled=true",
+            "--spring.jpa.hibernate.ddl-auto=validate", "--spring.jpa.open-in-view=false",
+            "--spring.sql.init.mode=never", "--toss-payments.enabled=false",
+            "--toss-payments.client-key=test_ck_e2e_fixture", "--product-image.storage-mode=mock",
+            "--payment.reconciliation.enabled=false", "--order.inventory.expiration-enabled=false",
+            "--policy.signup-enabled=" + signupFixture, "--shipping.carriers.test.name=가상 택배",
+            "--shipping.carriers.test.tracking-pattern=[0-9]{10}",
+            "--logging.level.root=WARN", "--logging.level.nanacocoa.incident=INFO"));
+        if (signupFixture) options.add("--policy.catalog-location=classpath:policies/approved-test-catalog.json");
         new SpringApplicationBuilder(NanacocoaServerApplication.class, FixtureConfiguration.class)
-            .profiles("test", "commerce-e2e").run(
-                "--spring.config.name=application-e2e", "--server.address=127.0.0.1", "--server.port=18082",
-                "--spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2",
-                "--spring.datasource.url=jdbc:h2:mem:commerce_e2e;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
-                "--spring.datasource.driver-class-name=org.h2.Driver", "--spring.datasource.username=sa",
-                "--spring.datasource.password=", "--spring.flyway.enabled=true",
-                "--spring.jpa.hibernate.ddl-auto=validate", "--spring.jpa.open-in-view=false",
-                "--spring.sql.init.mode=never", "--toss-payments.enabled=false",
-                "--toss-payments.client-key=test_ck_e2e_fixture", "--product-image.storage-mode=mock",
-                "--payment.reconciliation.enabled=false", "--order.inventory.expiration-enabled=false",
-                "--policy.signup-enabled=false", "--shipping.carriers.test.name=가상 택배",
-                "--shipping.carriers.test.tracking-pattern=[0-9]{10}",
-                "--logging.level.root=WARN", "--logging.level.nanacocoa.incident=INFO");
+            .profiles("test", "commerce-e2e").run(options.toArray(String[]::new));
     }
 
     @TestConfiguration(proxyBeanMethods = false)

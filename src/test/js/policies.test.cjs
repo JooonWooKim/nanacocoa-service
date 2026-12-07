@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const code = fs.readFileSync('src/main/resources/static/policies.js', 'utf8');
 const script = fs.readFileSync('src/main/resources/static/script.js', 'utf8');
+const checkoutReturnCode = script.slice(script.indexOf('function checkoutLoginReturnUrl()'), script.indexOf('// 로그인 복귀에는 고정 경로'));
 const signupCode = script.slice(script.indexOf('function initSignupPage()'), script.indexOf('function renderAnonymousSession'));
 class Element {
   constructor(tag = 'div') { this.tag = tag; this.children = []; this.events = {}; this.textContent = ''; this.disabled = false; this.checked = false; }
@@ -38,9 +39,16 @@ function harness(fetcher, pageMode = false, search = '') {
     authApi: { signup: '/api/auth/signup' }, setAuthMessage: value => { context.message = value; },
   };
   vm.createContext(context); vm.runInContext(code, context);
-  if (!pageMode) vm.runInContext(signupCode + '\ninitSignupPage();', context);
+  if (!pageMode) vm.runInContext(checkoutReturnCode + signupCode + '\ninitSignupPage();', context);
   return { context, nodes, button, form, fields };
 }
+test('signup checkout return uses only the verified product or cart query', () => {
+  const h = harness(async () => response({ signupReady: false, documents: [] }), false,
+    '?return=checkout&id=32&target=https://example.test');
+  assert.equal(h.context.checkoutAccountHref('login.html'), 'login.html?id=32&return=checkout');
+  h.context.window.location.search = '?return=checkout&id=incorrect';
+  assert.equal(h.context.checkoutAccountHref('login.html'), 'login.html');
+});
 test('unapproved catalog keeps signup disabled and sends no writes', async () => {
   let posts = 0;
   const h = harness(async (url, options) => { if (options?.method === 'POST') posts++; return response({ signupReady: false, documents: [] }); });

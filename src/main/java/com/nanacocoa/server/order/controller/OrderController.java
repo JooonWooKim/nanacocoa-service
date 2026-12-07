@@ -44,6 +44,13 @@ public class OrderController {
 				.body(new SuccessMessage<>("주문상세조회성공", orderService.getOrder(orderId, userDetails)));
 	}
 
+	@GetMapping("/checkout-fee")
+	public ResponseEntity<SuccessMessage<OrderResponse.CheckoutFee>> checkoutFee(
+			@AuthenticationPrincipal UserDetailsImpl userDetails) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new SuccessMessage<>("배송비조회성공", orderService.checkoutFee(userDetails)));
+	}
+
 	@PostMapping("/{orderId}/reservation")
 	public ResponseEntity<SuccessMessage<OrderResponse>> reserveForRetry(
 			@PathVariable String orderId, @AuthenticationPrincipal UserDetailsImpl userDetails) {

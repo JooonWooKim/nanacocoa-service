@@ -645,3 +645,9 @@ CREATE TABLE product_inventory_adjustments (
 CREATE INDEX idx_inventory_adjustments_product_time
     ON product_inventory_adjustments (product_id, adjusted_at DESC, id DESC);
 ```
+
+## `src/main/resources/db/migration/V22__order_shipping_fee.sql`
+
+```sql
+ALTER TABLE orders ADD COLUMN shipping_fee BIGINT NOT NULL DEFAULT 0;
+```

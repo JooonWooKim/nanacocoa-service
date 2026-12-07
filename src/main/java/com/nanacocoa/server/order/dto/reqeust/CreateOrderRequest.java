@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import com.nanacocoa.server.cart.dto.reqeust.CartRequests.Selection;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -35,7 +36,15 @@ public class CreateOrderRequest {
     @Valid
     private List<@jakarta.validation.constraints.NotNull @Valid Selection> cartItems;
 
+    @PositiveOrZero
+    private Long expectedShippingFee;
+
     public CreateOrderRequest(String recipientName,String phoneNumber,String shippingAddress,String customerRequest,List<OrderItemRequest> items){
-        this(recipientName,phoneNumber,shippingAddress,customerRequest,items,null);
+        this(recipientName,phoneNumber,shippingAddress,customerRequest,items,null,null);
+    }
+
+    public CreateOrderRequest(String recipientName, String phoneNumber, String shippingAddress, String customerRequest,
+                              List<OrderItemRequest> items, List<Selection> cartItems) {
+        this(recipientName, phoneNumber, shippingAddress, customerRequest, items, cartItems, null);
     }
 }
