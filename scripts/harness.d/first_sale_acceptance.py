@@ -5,10 +5,15 @@ import json
 from pathlib import Path
 
 
-spec = importlib.util.spec_from_file_location("release_preflight", Path(__file__).with_name("release-preflight.py"))
-preflight = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(preflight)
+def load_check(command):
+    path = Path(__file__).with_name(f"{command}.py")
+    spec = importlib.util.spec_from_file_location(command.replace("-", "_"), path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
+
+preflight = load_check("release-preflight")
 ARGS = {"--input", "--candidate", "--target"}
 IDENTITY = {"candidateCommit", "targetEnvironment", "orderRef"}
 
@@ -21,12 +26,12 @@ def is_target(value):
     return preflight.is_label(value) and value not in preflight.TECHNICAL_ENVIRONMENTS.values()
 
 
-def arguments(args):
+def arguments(args, options=ARGS):
     if len(args) % 2:
         raise preflight.InvalidEvidence("INVALID_ARGUMENTS")
     values = {}
     for option, value in zip(args[::2], args[1::2]):
-        if option not in ARGS or option in values or not value or value.startswith("--"):
+        if option not in options or option in values or not value or value.startswith("--"):
             raise preflight.InvalidEvidence("INVALID_ARGUMENTS")
         values[option] = value
     preflight.validate_present(values, "--candidate", is_candidate)
@@ -53,9 +58,9 @@ def check_identity(document, candidate, target, source_names):
     return "PASS", "IDENTITY_MATCH"
 
 
-def emit(checks):
+def emit(checks, success="PASS"):
     statuses = {check["status"] for check in checks}
-    status, code = next((item for item in (("FAIL", 1), ("BLOCKED", 2)) if item[0] in statuses), ("PASS", 0))
+    status, code = next((item for item in (("FAIL", 1), ("BLOCKED", 2)) if item[0] in statuses), (success, 0))
     print(json.dumps({"schemaVersion": 1, "result": status, "exitCode": code, "checks": checks}, separators=(",", ":")))
     return code
 
@@ -63,10 +68,21 @@ def emit(checks):
 def run(args, compare):
     try:
         values = arguments(args)
-        if ARGS != values.keys():
-            return emit([preflight.check_result("INPUT", "BLOCKED", "ARGUMENTS_MISSING")])
-        document = preflight.read_manifest(values["--input"])
-        return emit(compare(document, values["--candidate"], values["--target"]))
+    except preflight.InvalidEvidence as error:
+        return emit([preflight.check_result("INPUT", "FAIL", str(error))])
+    if ARGS != values.keys():
+        return emit([preflight.check_result("INPUT", "BLOCKED", "ARGUMENTS_MISSING")])
+    _, checks = inspect_input("INPUT", values["--input"],
+                              lambda document: compare(document, values["--candidate"], values["--target"]))
+    return emit(checks)
+
+
+def inspect_input(check_id, path, evaluate):
+    if path is None:
+        return {}, [preflight.check_result(check_id, "BLOCKED", "MISSING_INPUT")]
+    try:
+        document = preflight.read_manifest(path)
+        return document, evaluate(document)
     except preflight.InvalidEvidence as error:
         status, reason = "FAIL", str(error)
     except FileNotFoundError:
@@ -77,4 +93,4 @@ def run(args, compare):
         status, reason = "FAIL", "INPUT_UNREADABLE"
     except (ValueError, RecursionError):
         status, reason = "FAIL", "INVALID_JSON"
-    return emit([preflight.check_result("INPUT", status, reason)])
+    return {}, [preflight.check_result(check_id, status, reason)]

@@ -95,6 +95,16 @@ JSON 형식으로 준비한 뒤 `./scripts/harness release-preflight --input <�
 
 정책·배송비 대조 후에는 [첫 판매 공개 경로 점검](../product-specs/first-sale-public-path-check-prd.md#실행-계약)으로 배포 대상의 상품·정책 응답과 예상 판매·가입 상태를 확인합니다. 결과를 대상 인수 기록에 참고하고, 결제 승인과 환불은 운영 검증에서 확인합니다.
 
+첫 판매에서는 승인 원문을 포함한 최종 후보의 사전점검 입력과 같은 시험 주문의 결제·전체 환불, 출고·배송 확인 자료를 함께 검사합니다.
+
+```sh
+./scripts/harness first-sale-preflight --preflight "$PREFLIGHT_INPUT" \
+  --payment "$PAYMENT_SUMMARY" --shipping "$SHIPPING_SUMMARY" \
+  --candidate "$RELEASE_CANDIDATE_SHA" --target "$RELEASE_TARGET"
+```
+
+`REVIEWABLE`(0)은 같은 후보·대상·주문으로 확인했고 필수 항목을 모두 충족했다는 뜻입니다. `FAIL`(1)은 불일치 또는 입력 오류, `BLOCKED`(2)는 증거나 승인의 미확보 상태입니다. 담당자는 원본과 판정 결과를 확인한 뒤 기존 출시 절차에 따라 공개 여부를 결정합니다. [첫 판매 통합 인수 사전점검 PRD](../product-specs/first-sale-integrated-preflight-prd.md)
+
 ## PR Description 자동화
 
 `PR Description` workflow는 PR이 열리거나 커밋이 추가되거나 다시 열리거나

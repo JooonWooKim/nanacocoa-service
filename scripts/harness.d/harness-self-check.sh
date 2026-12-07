@@ -113,6 +113,10 @@ if ! python3 -B "$PROJECT_DIR/src/test/python/test_shipping_acceptance_check.py"
 	printf '첫 판매 출고·배송 안내 대조 fixture 실패 · test_shipping_acceptance_check.py를 확인하세요\n' >> "$violations"
 fi
 
+if ! python3 -B "$PROJECT_DIR/src/test/python/test_first_sale_preflight.py" >/dev/null 2>&1; then
+	printf '첫 판매 통합 인수 사전점검 fixture 실패 · test_first_sale_preflight.py를 확인하세요\n' >> "$violations"
+fi
+
 if ! python3 -B "$PROJECT_DIR/src/test/python/test_public_path_check.py" >/dev/null 2>&1; then
 	printf '첫 판매 공개 경로 점검 fixture 실패 · test_public_path_check.py를 확인하세요\n' >> "$violations"
 fi
@@ -185,7 +189,7 @@ if "$PROJECT_DIR/scripts/harness" test-baseline --from-results unexpected-argume
 	printf 'scripts/harness test-baseline이 추가 인자를 허용함\n' >> "$violations"
 fi
 
-for command in doctor bootstrap check test test-unit test-integration architecture docs eval smoke public-path-check payment-acceptance-check shipping-acceptance-check release-rehearsal release-rollback release-evidence evidence clean security migrations generate-docs entropy test-baseline; do
+for command in doctor bootstrap check test test-unit test-integration architecture docs eval smoke public-path-check payment-acceptance-check shipping-acceptance-check first-sale-preflight release-rehearsal release-rollback release-evidence evidence clean security migrations generate-docs entropy test-baseline; do
 	if ! "$PROJECT_DIR/scripts/harness" help | grep -qE "^  $command([[:space:]]|$)"; then
 		printf 'help 출력에 명령이 문서화되어 있지 않음: %s\n' "$command" >> "$violations"
 	fi
