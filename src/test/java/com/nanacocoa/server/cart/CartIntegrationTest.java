@@ -8,6 +8,7 @@ import com.nanacocoa.server.common.exception.NanacocoaException;
 import com.nanacocoa.server.common.userdetails.UserDetailsImpl;
 import com.nanacocoa.server.member.entity.Member;
 import com.nanacocoa.server.member.repository.MemberRepository;
+import com.nanacocoa.server.order.config.CheckoutIntakeProperties;
 import com.nanacocoa.server.order.dto.reqeust.*;
 import com.nanacocoa.server.order.dto.response.OrderResponse;
 import com.nanacocoa.server.order.repository.OrderRepository;
@@ -54,6 +55,7 @@ class CartIntegrationTest {
     @Autowired CartCleanupWorker worker; @Autowired CartCleanupService cleanup;
     @MockitoSpyBean CartItemRepository items;
     @Autowired JdbcTemplate jdbc; @Autowired MockMvc mvc;
+    @Autowired CheckoutIntakeProperties checkoutIntake;
     @MockitoBean TossPaymentsClient pg;
     UserDetailsImpl buyer;
     @BeforeEach void setup(){buyer=identity();}
@@ -90,6 +92,32 @@ class CartIntegrationTest {
         payments.completeApproval(work.paymentId(),response(work));worker.retry();
         assertThat(cart.get(buyer).totalQuantity()).isEqualTo(3);verifyNoInteractions(pg);
     }
+    @Test void pausedIntakePreservesCartSelectionAndStockUntilOrdersResume() {
+        var product = product();
+        var row = add(product, 2);
+        var request = request(List.of(row));
+        String orderKey = key();
+        long orderCount = orderRepository.count();
+        int pendingCheckouts = jdbc.queryForObject("select count(*) from cart_checkouts", Integer.class);
+
+        checkoutIntake.setAcceptingNewOrders(false);
+        try {
+            assertThatThrownBy(() -> orders.createOrder(request, orderKey, null, buyer))
+                .isInstanceOfSatisfying(NanacocoaException.class,
+                    error -> assertThat(error.getErrorCode().getCode()).isEqualTo("ORDER_08"));
+            assertThat(orderRepository.count()).isEqualTo(orderCount);
+            assertThat(jdbc.queryForObject("select count(*) from cart_checkouts", Integer.class)).isEqualTo(pendingCheckouts);
+            var stock = products.findById(product.getId()).orElseThrow();
+            assertThat(stock.getStockQuantity()).isEqualTo(20);
+            assertThat(stock.getReservedQuantity()).isZero();
+            assertThat(cart.get(buyer).items()).containsExactly(row);
+        } finally {
+            checkoutIntake.setAcceptingNewOrders(true);
+        }
+
+        assertThat(orders.createOrder(request, orderKey, null, buyer).created()).isTrue();
+    }
+
     @Test void changedAndReinsertedRowsArePreservedOnApproval(){
         var p=product();var a=add(p,2);var q=product();var b=add(q,1);var order=order(List.of(a,b));
         add(p,1);cart.delete(b.itemId(),b.version(),buyer);var replacement=add(q,4);

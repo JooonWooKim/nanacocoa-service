@@ -67,6 +67,7 @@ public enum ErrorCode {
 	ORDER_SUBMISSION_CONFLICT(HttpStatus.CONFLICT, "ORDER_05", "이미 접수한 주문의 내용과 다릅니다. 기존 주문을 확인해주세요."),
 	ORDER_CHECKOUT_ACCOUNT_CHANGED(HttpStatus.CONFLICT, "ORDER_06", "로그인한 계정이 바뀌었습니다. 주문서를 다시 열어주세요."),
 	ORDER_SHIPPING_FEE_CHANGED(HttpStatus.CONFLICT, "ORDER_07", "최신 배송비와 결제 금액을 확인한 뒤 다시 제출해 주세요."),
+	ORDER_INTAKE_PAUSED(HttpStatus.SERVICE_UNAVAILABLE, "ORDER_08", "현재 새 주문 접수가 일시 중지되었습니다."),
 
 	NOT_FOUND_PAYMENT(HttpStatus.NOT_FOUND, "PAYMENT_01", "결제 정보를 찾을 수 없습니다."),
 	PAYMENT_AMOUNT_MISMATCH(HttpStatus.BAD_REQUEST, "PAYMENT_02", "주문 금액과 결제 금액이 일치하지 않습니다."),

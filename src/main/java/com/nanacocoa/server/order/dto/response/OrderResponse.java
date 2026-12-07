@@ -43,5 +43,5 @@ public class OrderResponse {
 		);
 	}
 
-	public record CheckoutFee(long shippingFee) {}
+	public record CheckoutFee(long shippingFee, boolean acceptingNewOrders) {}
 }

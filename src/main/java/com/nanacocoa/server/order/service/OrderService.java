@@ -8,6 +8,7 @@ import com.nanacocoa.server.common.userdetails.UserDetailsImpl;
 import com.nanacocoa.server.member.entity.Member;
 import com.nanacocoa.server.member.repository.MemberRepository;
 import com.nanacocoa.server.order.dto.reqeust.CreateOrderRequest;
+import com.nanacocoa.server.order.config.CheckoutIntakeProperties;
 import com.nanacocoa.server.order.config.CheckoutShippingProperties;
 import com.nanacocoa.server.order.dto.reqeust.OrderItemRequest;
 import com.nanacocoa.server.order.dto.response.OrderHistoryResponse;
@@ -41,6 +42,7 @@ import static com.nanacocoa.server.common.exception.ErrorCode.INVALID_REQUEST;
 import static com.nanacocoa.server.common.exception.ErrorCode.NOT_FOUND_ORDER;
 import static com.nanacocoa.server.common.exception.ErrorCode.INVALID_ORDER_ITEMS;
 import static com.nanacocoa.server.common.exception.ErrorCode.ORDER_CHECKOUT_ACCOUNT_CHANGED;
+import static com.nanacocoa.server.common.exception.ErrorCode.ORDER_INTAKE_PAUSED;
 import static com.nanacocoa.server.common.exception.ErrorCode.ORDER_SHIPPING_FEE_CHANGED;
 import static com.nanacocoa.server.common.exception.ErrorCode.ORDER_SUBMISSION_CONFLICT;
 
@@ -62,10 +64,11 @@ public class OrderService {
 	private final ShippingService shippingService;
     private final ReturnRequestService returnRequests;
 	private final CheckoutShippingProperties checkoutShipping;
+	private final CheckoutIntakeProperties checkoutIntake;
 
 	public OrderResponse.CheckoutFee checkoutFee(UserDetailsImpl userDetails) {
 		if (userDetails == null) throw new NanacocoaException(AUTHENTICATION_REQUIRED);
-		return new OrderResponse.CheckoutFee(checkoutShipping.getFlatFeeWon());
+		return new OrderResponse.CheckoutFee(checkoutShipping.getFlatFeeWon(), checkoutIntake.isAcceptingNewOrders());
 	}
 
 	@Transactional(readOnly = true)
@@ -156,6 +159,9 @@ public class OrderService {
 				throw new NanacocoaException(ORDER_SUBMISSION_CONFLICT);
 			}
 			return new Submission(OrderResponse.from(order), false);
+		}
+		if (!checkoutIntake.isAcceptingNewOrders()) {
+			throw new NanacocoaException(ORDER_INTAKE_PAUSED);
 		}
 
 		long shippingFee = checkoutShipping.getFlatFeeWon();

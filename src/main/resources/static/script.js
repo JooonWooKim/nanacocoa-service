@@ -1609,11 +1609,14 @@ function checkoutApiError(body, fallback) {
   return body?.error || body?.message || fallback;
 }
 
-async function fetchCheckoutShippingFee() {
+async function fetchCheckoutTerms() {
   const response = await requestAuth(ordersApi.checkoutFee, { cache: "no-store" });
   const body = await readJson(response);
-  const fee = body?.data?.shippingFee;
-  if (response.ok && Number.isSafeInteger(fee) && fee >= 0) return fee;
+  const { shippingFee, acceptingNewOrders } = body?.data || {};
+  if (response.ok && Number.isSafeInteger(shippingFee) && shippingFee >= 0
+      && (acceptingNewOrders === undefined || typeof acceptingNewOrders === "boolean")) {
+    return { shippingFee, acceptingNewOrders };
+  }
 
   const error = new Error(response.status === 401 ? "로그인이 만료되었습니다. 다시 로그인해 주세요."
     : checkoutApiError(body, "배송비를 확인하지 못했습니다. 다시 시도해 주세요."));
@@ -1771,6 +1774,10 @@ async function initCheckoutPage() {
   const subtotal = form?.querySelector("[data-checkout-subtotal]");
   const shippingFeeAmount = form?.querySelector("[data-checkout-shipping-fee]");
   const orderTotal = form?.querySelector("[data-checkout-total]");
+  const intakeNotice = form?.querySelector("[data-checkout-intake]");
+  const intakeStatus = form?.querySelector("[data-checkout-intake-status]");
+  const intakeRetry = form?.querySelector("[data-checkout-intake-retry]");
+  const intakeBack = form?.querySelector("[data-checkout-intake-back]");
   const resultPanel = page.querySelector("[data-checkout-result]");
   const resultEyebrow = resultPanel?.querySelector("[data-payment-result-eyebrow]");
   const resultTitle = resultPanel?.querySelector("[data-payment-result-title]");
@@ -1790,7 +1797,8 @@ async function initCheckoutPage() {
       || !quantityInput || !quantityDecrease || !quantityIncrease || !productImage
       || !productName || !unitPrice || !lineTotal || !subtotal || !shippingFeeAmount || !orderTotal || !resultPanel
       || !resultEyebrow || !resultTitle || !resultMessage || !resultOrderId
-      || !resultTotal || !statusCheckButton || !paymentRetryButton || !startNewOrderButton || !paymentReturnLink) {
+      || !resultTotal || !statusCheckButton || !paymentRetryButton || !startNewOrderButton || !paymentReturnLink
+      || !intakeNotice || !intakeStatus || !intakeRetry || !intakeBack) {
     renderCheckoutGuard(guard, "주문 페이지를 표시하지 못했습니다. 잠시 후 다시 시도해 주세요.");
     return;
   }
@@ -2292,9 +2300,9 @@ async function initCheckoutPage() {
       error.requiresLogin ? "로그인하기" : "배송비 다시 확인");
   }
 
-  let shippingFee;
+  let checkoutTerms;
   try {
-    shippingFee = await fetchCheckoutShippingFee();
+    checkoutTerms = await fetchCheckoutTerms();
   } catch (error) {
     showShippingFeeError(error);
     return;
@@ -2362,7 +2370,48 @@ async function initCheckoutPage() {
   }
   let submissionInProgress = false;
   let checkoutInvalidated = false;
+  let { shippingFee, acceptingNewOrders = true } = checkoutTerms;
+  const intakePausedMessage = "현재 새 주문 접수가 일시 중지되었습니다.";
   const clearPurchaseConsent = setupCheckoutAgreements(form, page);
+
+  if (cartSelectionId) {
+    intakeBack.href = "cart.html";
+    intakeBack.textContent = "장바구니로 돌아가기";
+  }
+
+  function renderCheckoutIntake() {
+    intakeNotice.hidden = acceptingNewOrders;
+    submitButton.disabled = submissionInProgress || checkoutInvalidated || !acceptingNewOrders;
+  }
+
+  function applyCheckoutTerms(terms) {
+    shippingFee = terms.shippingFee;
+    acceptingNewOrders = terms.acceptingNewOrders ?? acceptingNewOrders;
+    if (!acceptingNewOrders) intakeStatus.textContent = intakePausedMessage;
+    renderOrderTotal();
+    renderCheckoutIntake();
+  }
+
+  intakeRetry.addEventListener("click", async () => {
+    if (intakeRetry.disabled || checkoutInvalidated || submissionInProgress) return;
+    intakeRetry.disabled = true;
+    try {
+      const terms = await fetchCheckoutTerms();
+      if (checkoutInvalidated) return;
+      applyCheckoutTerms(terms);
+      if (acceptingNewOrders) {
+        setCheckoutMessage(messageBox, "주문을 접수할 수 있습니다. 결제 금액을 확인해 주세요.");
+        submitButton.focus();
+      }
+    } catch (error) {
+      if (error.requiresLogin) showShippingFeeError(error);
+      else intakeStatus.textContent = error instanceof TypeError
+        ? "주문 접수 상태를 확인하지 못했습니다. 다시 시도해 주세요."
+        : error.message;
+    } finally {
+      intakeRetry.disabled = checkoutInvalidated;
+    }
+  });
 
   buyerName.textContent = session.name || "";
   buyerEmail.textContent = session.email || "";
@@ -2465,7 +2514,7 @@ async function initCheckoutPage() {
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (submissionInProgress || checkoutInvalidated) return;
+    if (submissionInProgress || checkoutInvalidated || !acceptingNewOrders) return;
     if(cartPriceConfirmation){setCheckoutMessage(messageBox,"변경된 가격을 먼저 확인해 주세요.");return;}
 
     const shippingAddress = validateShippingAddress();
@@ -2518,9 +2567,16 @@ async function initCheckoutPage() {
       try {
         result = await requestSubmission(payload);
       } catch (error) {
+        if (error.code === "ORDER_08") {
+          acceptingNewOrders = false;
+          intakeStatus.textContent = intakePausedMessage;
+          renderCheckoutIntake();
+          intakeRetry.focus();
+          return;
+        }
         if (error.code === "ORDER_07") {
           try {
-            shippingFee = await fetchCheckoutShippingFee();
+            applyCheckoutTerms(await fetchCheckoutTerms());
             clearPurchaseConsent();
             setCheckoutMessage(messageBox, error.message);
           } catch (refreshError) {
@@ -2578,14 +2634,14 @@ async function initCheckoutPage() {
         error.requiresLogin ? checkoutLoginHref() : null);
     } finally {
       submissionInProgress = false;
-      submitButton.disabled = checkoutInvalidated;
+      renderCheckoutIntake();
       renderOrderTotal();
     }
   });
 
   guard.hidden = true;
   form.hidden = false;
-  renderOrderTotal();
+  applyCheckoutTerms(checkoutTerms);
   invalidateCheckout = window.NanacocoaShippingAddresses?.checkout({
     form,
     session,
