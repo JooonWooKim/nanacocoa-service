@@ -24,6 +24,8 @@ usage() {
   smoke             Compose와 이미 실행 중인 app을 검사합니다
   release-preflight --input <파일>
                     배포 후보와 운영 인수 증거를 대조합니다
+  policy-release-check --catalog <파일> --approval <파일> --checkout-fee-won <정수>
+                    승인 정책과 배포 배송비를 읽기 전용으로 대조합니다
   release-rehearsal --candidate <전체 커밋 SHA>
                     후보 격리 기동·재시작·DB 복원 증거를 생성합니다
   release-rollback --previous <이전 SHA> --candidate <후보 SHA>
@@ -104,6 +106,9 @@ case "$command" in
 			exit 2
 		fi
 		exec python3 -B "$COMMAND_DIR/release-preflight.py" "$@"
+		;;
+	policy-release-check)
+		exec sh "$COMMAND_DIR/policy-release-check.sh" "$@"
 		;;
 	release-rehearsal)
 		if ! command -v python3 >/dev/null 2>&1; then

@@ -82,6 +82,8 @@ python3 scripts/policy-archive.py verify --input /private/tmp/policy-db-export.j
 
 ## 운영 활성화 전 대조
 
+첫 판매 배포 후보에서 [정책·배송비 사전검사](../product-specs/first-sale-policy-shipping-check-prd.md#실행-계약)를 실행한다. 담당자가 승인한 파일의 해시·현재 문서 버전과 배포 앱에 적용될 `SHIPPING_FLATFEEWON`을 확인해 입력한다. 통과 결과는 운영 `POLICY` 증거를 검토할 때 사용한다.
+
 1. 원문 승인자·적용일·필수/선택 항목, 판매자 정보와 실제 문의 경로를 확인한다.
 2. 배송 범위·출고 기한·요금·택배사 안내를 실제 배송 설정과 서버 주문 합계에 대조한다.
    배송비 계산은 이 기능이 추가하지 않으므로 실제와 다른 요금을 공지하지 않는다.
