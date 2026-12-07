@@ -93,6 +93,8 @@ JSON 형식으로 준비한 뒤 `./scripts/harness release-preflight --input <�
 1은 실패, 2는 미충족입니다. 후보 커밋과 대상 환경이 일치하는지 확인하고
 실제 배포는 출시 승인 담당자의 절차를 따릅니다.
 
+정책·배송비 대조 후에는 [첫 판매 공개 경로 점검](../product-specs/first-sale-public-path-check-prd.md#실행-계약)으로 배포 대상의 상품·정책 응답과 예상 판매·가입 상태를 확인합니다. 결과를 대상 인수 기록에 참고하고, 결제 승인과 환불은 운영 검증에서 확인합니다.
+
 ## PR Description 자동화
 
 `PR Description` workflow는 PR이 열리거나 커밋이 추가되거나 다시 열리거나
