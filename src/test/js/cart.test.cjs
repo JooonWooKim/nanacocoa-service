@@ -15,12 +15,13 @@ class Element {
  querySelectorAll(){return this.all().filter(e=>['button','input'].includes(e.tag));}
  reportValidity(){return /^\d+$/.test(this.value)&&Number(this.value)>0&&Number(this.value)<=2147483647;}
 }
-function harness({request=async()=>({ok:true,status:200,data:{items:[item],totalQuantity:2}}),session={authenticated:true,checkoutAccount:'buyer'},page=false}={}){
+function harness({request=async()=>({ok:true,status:200,data:{items:[item],totalQuantity:2}}),session={authenticated:true,checkoutAccount:'buyer'},page=false,intakeAllowed=true}={}){
  const saved=new Map(),navigation=[],calls=[];
  const nodes=Object.fromEntries(['message','list','total','buy','all'].map(k=>[k,new Element()]));
  const main={querySelector:selector=>nodes[selector.match(/data-cart-(.*)\]/)[1]]};
  const c={URLSearchParams,Map,Set,Error,Number,JSON,document:{querySelector:s=>s==='[data-cart-page]'&&page?main:null,querySelectorAll:()=>[],createElement:tag=>new Element(tag),createTextNode:text=>text},window:{addEventListener(){},location:{search:'',assign:url=>navigation.push(url)}},
  loadAuthSession:async()=>({...session}),requestAuth:async(url,options)=>{calls.push({url,options});return request(url,options);},readJson:async r=>({data:r.data,error:r.error}),checkoutApiError:(body,fallback)=>body.error||fallback,
+ initOrderIntakeNotice:(_page,_button,allowPurchase)=>allowPurchase(intakeAllowed),
  formatPrice:v=>`${v}원`,inventoryLabel:()=> '품절',getProductImageUrl:()=>'/logo.png',randomUuid:()=> '11111111-1111-4111-8111-111111111111',writeCheckoutSessionValue:(k,v)=>saved.set(k,v),readCheckoutSessionValue:k=>saved.get(k)};
  vm.createContext(c);vm.runInContext(helpers+login,c);
  return {c,nodes,saved,navigation,calls,session};
@@ -62,4 +63,11 @@ test('failed quantity update refreshes with GET and never repeats PUT',async()=>
 });
 test('unavailable item stays visible but cannot be selected or purchased',async()=>{
  const h=harness({page:true,request:async()=>({ok:true,status:200,data:{items:[{...item,availability:'SOLD_OUT'}],totalQuantity:2}})});await h.c.initCartPage();assert.equal(h.nodes.buy.disabled,true);assert.equal(h.nodes.all.disabled,true);assert.equal(h.nodes.list.all().find(e=>e.type==='checkbox').disabled,true);
+});
+test('paused intake prevents order navigation but keeps cart editing usable',async()=>{
+ const h=harness({page:true,intakeAllowed:false});await h.c.initCartPage();
+ const save=h.nodes.list.all().find(e=>e.textContent==='수량 변경');
+ assert.equal(save.disabled,false);await save.onclick();
+ assert.deepEqual(h.calls.map(({options})=>options.method||'GET'),['GET','PUT']);
+ assert.equal(h.nodes.buy.disabled,true);await h.nodes.buy.onclick();assert.equal(h.navigation.length,0);
 });

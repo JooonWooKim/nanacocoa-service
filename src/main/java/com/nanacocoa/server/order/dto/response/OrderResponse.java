@@ -44,4 +44,5 @@ public class OrderResponse {
 	}
 
 	public record CheckoutFee(long shippingFee, boolean acceptingNewOrders) {}
+	public record IntakeStatus(boolean acceptingNewOrders) {}
 }

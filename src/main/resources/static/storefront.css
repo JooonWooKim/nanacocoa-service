@@ -434,6 +434,19 @@ html:has(.storefront) {
 .storefront .cart-summary p { margin: 0; }
 .storefront .cart-summary strong { margin-left: 8px; color: var(--store-action); font-size: 1.2rem; }
 
+.storefront .order-intake-notice {
+  flex: 0 0 100%;
+  margin-block-start: 12px;
+  border: 1px solid var(--store-border);
+  border-radius: var(--store-panel);
+  padding: 12px;
+  background: var(--store-soft);
+  color: var(--ink);
+}
+
+.storefront .order-intake-notice p { margin: 0 0 8px; }
+.storefront .order-intake-notice button { min-height: 44px; font-size: 14px; }
+
 /* Member orders, delivery, returns and alerts */
 .storefront :is([data-order-history], [data-order-notifications="member"]) {
   width: min(100%, 850px);

@@ -51,6 +51,12 @@ public class OrderController {
 				.body(new SuccessMessage<>("배송비조회성공", orderService.checkoutFee(userDetails)));
 	}
 
+	@GetMapping("/intake-status")
+	public ResponseEntity<SuccessMessage<OrderResponse.IntakeStatus>> intakeStatus() {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				.body(new SuccessMessage<>("주문접수상태조회성공", orderService.intakeStatus()));
+	}
+
 	@PostMapping("/{orderId}/reservation")
 	public ResponseEntity<SuccessMessage<OrderResponse>> reserveForRetry(
 			@PathVariable String orderId, @AuthenticationPrincipal UserDetailsImpl userDetails) {

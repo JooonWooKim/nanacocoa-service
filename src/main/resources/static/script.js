@@ -18,7 +18,9 @@ const ordersApi = {
   create: "/api/orders",
   submission: "/api/orders/submission",
   checkoutFee: "/api/orders/checkout-fee",
+  intakeStatus: "/api/orders/intake-status",
 };
+const orderIntakePausedMessage = "현재 새 주문 접수가 일시 중지되었습니다.";
 const paymentsApi = {
   clientConfig: "/api/payments/client-config",
   confirm: "/api/payments/confirm",
@@ -1465,6 +1467,67 @@ function setProductDetailUnavailable(message) {
   });
 }
 
+function initOrderIntakeNotice(page, purchaseButton, allowPurchase) {
+  const notice = page.querySelector("[data-order-intake-notice]");
+  const status = notice?.querySelector("[data-order-intake-status]");
+  const retry = notice?.querySelector("[data-order-intake-retry]");
+  if (!notice || !status || !retry) {
+    allowPurchase(true);
+    return;
+  }
+
+  let confirmed;
+  let pending;
+
+  async function refresh() {
+    pending?.abort();
+    const request = new AbortController();
+    pending = request;
+    const focused = document.activeElement === retry;
+    retry.disabled = true;
+    const timeout = window.setTimeout(() => request.abort(), 5000);
+    let responseStatus;
+    try {
+      const response = await fetch(ordersApi.intakeStatus, {
+        cache: "no-store", credentials: "omit", signal: request.signal,
+      });
+      const body = await readJson(response);
+      if (response.ok && typeof body?.data?.acceptingNewOrders === "boolean") {
+        responseStatus = body.data.acceptingNewOrders;
+      }
+    } catch {
+      // A failed lookup leaves the last confirmed status in effect.
+    } finally {
+      window.clearTimeout(timeout);
+    }
+    if (pending !== request) return;
+    pending = null;
+    retry.disabled = false;
+    confirmed = responseStatus ?? confirmed;
+    allowPurchase(confirmed !== false);
+
+    const restoreFocus = focused && [document.body, retry].includes(document.activeElement);
+    notice.hidden = responseStatus === true && !(restoreFocus && purchaseButton.disabled);
+    if (confirmed === false) {
+      status.textContent = responseStatus === false ? orderIntakePausedMessage
+        : "새 주문 접수가 일시 중지된 상태입니다. 잠시 후 다시 확인해 주세요.";
+    } else if (responseStatus === undefined) {
+      status.textContent = "주문 접수 여부는 주문서에서 확인할 수 있습니다.";
+    } else {
+      status.textContent = "새 주문을 접수할 수 있습니다.";
+    }
+    if (restoreFocus) (notice.hidden ? purchaseButton : retry).focus();
+  }
+
+  retry.addEventListener("click", refresh);
+  window.addEventListener("pagehide", () => {
+    pending?.abort();
+    pending = null;
+  });
+  refresh();
+  return refresh;
+}
+
 async function initProductDetail() {
   const detailPage = document.querySelector("[data-product-detail]");
 
@@ -1506,10 +1569,15 @@ async function initProductDetail() {
   setDetailText(product);
   initRestockSubscription(detailPage, product, productId);
   const purchasable = product.availability === "ON_SALE";
-  buyButton.disabled = !purchasable;
   cartButton.disabled = !purchasable;
   buyButton.textContent = purchasable ? "구매하기" : inventoryLabel(product);
   document.querySelector("#product-summary").textContent = `${product.summary} · ${inventoryLabel(product)}`;
+  if (purchasable) {
+    const refreshIntake = initOrderIntakeNotice(detailPage, buyButton, allowed => { buyButton.disabled = !allowed; });
+    window.addEventListener("pageshow", event => {
+      if (event.persisted) refreshIntake?.();
+    });
+  }
 
   const fallbackAlt = "나나코코아 도자기 참고 사진";
   productImage.addEventListener("error", () => {
@@ -1571,6 +1639,7 @@ async function initProductDetail() {
   });
 
   buyButton.addEventListener("click", () => {
+    if (buyButton.disabled) return;
     window.location.href = `checkout.html?id=${encodeURIComponent(product.id)}`;
   });
 
@@ -2371,7 +2440,6 @@ async function initCheckoutPage() {
   let submissionInProgress = false;
   let checkoutInvalidated = false;
   let { shippingFee, acceptingNewOrders = true } = checkoutTerms;
-  const intakePausedMessage = "현재 새 주문 접수가 일시 중지되었습니다.";
   const clearPurchaseConsent = setupCheckoutAgreements(form, page);
 
   if (cartSelectionId) {
@@ -2387,7 +2455,7 @@ async function initCheckoutPage() {
   function applyCheckoutTerms(terms) {
     shippingFee = terms.shippingFee;
     acceptingNewOrders = terms.acceptingNewOrders ?? acceptingNewOrders;
-    if (!acceptingNewOrders) intakeStatus.textContent = intakePausedMessage;
+    if (!acceptingNewOrders) intakeStatus.textContent = orderIntakePausedMessage;
     renderOrderTotal();
     renderCheckoutIntake();
   }
@@ -2569,7 +2637,7 @@ async function initCheckoutPage() {
       } catch (error) {
         if (error.code === "ORDER_08") {
           acceptingNewOrders = false;
-          intakeStatus.textContent = intakePausedMessage;
+          intakeStatus.textContent = orderIntakePausedMessage;
           renderCheckoutIntake();
           intakeRetry.focus();
           return;
@@ -2710,10 +2778,17 @@ async function initCartPage() {
   const page=document.querySelector("[data-cart-page]");if(!page)return;
   const message=page.querySelector("[data-cart-message]"),list=page.querySelector("[data-cart-list]"),total=page.querySelector("[data-cart-total]"),buy=page.querySelector("[data-cart-buy]"),all=page.querySelector("[data-cart-all]");
   let cart,session,selected=new Set(),busy=false;
+  let canOrder = false;
   window.addEventListener("pagehide",()=>{list.replaceChildren();buy.disabled=true;});
   window.addEventListener("pageshow",event=>{if(event.persisted)window.location.reload();});
   function selection(){return cart.items.filter(i=>selected.has(i.itemId)&&i.availability==="ON_SALE");}
-  function updateTotal(){const amount=selection().reduce((sum,i)=>sum+i.unitPrice*i.quantity,0);total.textContent=formatPrice(amount);buy.disabled=busy||!selection().length||!Number.isSafeInteger(amount);all.checked=selection().length>0&&selection().length===cart.items.filter(i=>i.availability==="ON_SALE").length;}
+  function updateTotal() {
+    const selectedItems = selection();
+    const amount = selectedItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+    total.textContent = formatPrice(amount);
+    buy.disabled = !canOrder || busy || !selectedItems.length || !Number.isSafeInteger(amount);
+    all.checked = selectedItems.length > 0 && selectedItems.length === cart.items.filter(item => item.availability === "ON_SALE").length;
+  }
   async function change(url,options){
     if(busy)return;busy=true;all.disabled=true;list.querySelectorAll("button,input").forEach(e=>e.disabled=true);buy.disabled=true;
     try{
@@ -2741,9 +2816,10 @@ async function initCartPage() {
   }
   all.onchange=()=>{if(busy)return;selected=new Set(all.checked?cart.items.filter(i=>i.availability==="ON_SALE").map(i=>i.itemId):[]);render();};
   buy.onclick=async()=>{
-    if(busy||!selection().length)return;busy=true;buy.disabled=true;
+    if(buy.disabled)return;busy=true;buy.disabled=true;
     try{
       const current=await freshCartSession();if(current.checkoutAccount!==session.checkoutAccount)throw new Error("계정이 변경되었습니다. 장바구니를 새로고침해 주세요.");
+      if (!canOrder) { busy = false; updateTotal(); return; }
       const id=randomUuid();writeCheckoutSessionValue(`nanacocoa.cart.selection.${id}`,JSON.stringify({checkoutAccount:session.checkoutAccount,items:selection().map(i=>({itemId:i.itemId,expectedVersion:i.version,productId:i.productId,quantity:i.quantity,expectedUnitPrice:i.unitPrice}))}));
       window.location.assign(`checkout.html?cart=${id}`);
     }catch(error){busy=false;message.textContent=error.message;updateTotal();}
@@ -2751,6 +2827,7 @@ async function initCartPage() {
   try{
     session=await freshCartSession();if(!session.authenticated){message.replaceChildren(document.createTextNode("장바구니를 보려면 로그인해 주세요. "));const login=document.createElement("a");login.href="login.html?return=cart";login.textContent="로그인하기";message.append(login);return;}
     cart=await cartRequest("/api/cart");selected=new Set(cart.items.filter(i=>i.availability==="ON_SALE").map(i=>i.itemId));message.textContent="담기는 재고 예약이 아닙니다. 주문 시 가격과 재고를 다시 확인합니다.";render();
+    initOrderIntakeNotice(page, buy, allowed => { canOrder = allowed; updateTotal(); });
   }catch(error){message.textContent=error.message;}
 }
 
