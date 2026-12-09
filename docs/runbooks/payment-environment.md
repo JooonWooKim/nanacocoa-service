@@ -74,6 +74,8 @@ Git 브랜치 전환으로 갱신되지 않습니다. 기존 환경에 반영할
 
 ## 첫 판매 결제·전체 환불 대조
 
+운영 후보의 공개 경로 점검을 실행할 때 결제를 열 배포에는 `--expected-payment-configured true`, 결제 비활성 리허설에는 `--expected-payment-configured false`를 지정합니다. 앱은 결제 어댑터와 브라우저 설정의 사용 가능 여부를 확인해 Boolean만 반환합니다. 결제사 요청을 보내지 않으므로 실제 승인·환불은 아래 시험 주문으로 확인합니다. [공개 경로 실행 예시](../product-specs/first-sale-public-path-check-prd.md#실행-계약)
+
 제한 실구매 한 건을 승인받은 뒤 앱 주문 상세·결제 내역과 결제사 원장의 금액 및 확정 상태를 확인한다. 원래 결제에 포함된 배송비와 구매자 주문 상세·결제 및 환불 완료 알림의 연결을 함께 대조한다. 같은 주문에 대한 비식별 요약을 준비해 [실결제·전체 환불 증거 대조](../product-specs/first-sale-payment-acceptance-check-prd.md#실행-계약)를 실행한다. 결과는 담당자가 원본과 확인한 뒤 운영 `PAYMENT` 증거에 참고한다.
 
 검증 명령(외부 PG 연결 없음):

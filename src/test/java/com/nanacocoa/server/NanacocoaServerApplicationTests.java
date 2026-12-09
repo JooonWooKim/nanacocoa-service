@@ -34,6 +34,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -772,6 +773,16 @@ class NanacocoaServerApplicationTests {
 
     @Test
     void disabledPaymentsRequireLoginAndRejectWritesButAllowQueries() throws Exception {
+        mockMvc.perform(get("/api/payments/checkout-status"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.data.length()").value(1))
+            .andExpect(jsonPath("$.data.paymentConfigured").value(false))
+            .andExpect(result -> assertThat(result.getRequest().getSession(false)).isNull());
+
+        mockMvc.perform(post("/api/payments/checkout-status").with(csrf(mockMvc)))
+            .andExpect(status().isUnauthorized());
+
         mockMvc.perform(get("/api/payments/client-config"))
             .andExpect(status().isUnauthorized());
 

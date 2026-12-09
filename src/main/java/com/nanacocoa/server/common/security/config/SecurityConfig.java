@@ -79,7 +79,7 @@ public class SecurityConfig {
                     "/actuator/info"
                 ).permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/policies", "/api/policies/**", "/api/support/faq",
-                    "/api/orders/intake-status").permitAll()
+                    "/api/orders/intake-status", "/api/payments/checkout-status").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/orders").permitAll()
                 .anyRequest().authenticated()
             )

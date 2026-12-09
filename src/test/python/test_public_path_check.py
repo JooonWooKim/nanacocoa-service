@@ -16,6 +16,7 @@ PRODUCT_LIST = "/api/products/search?page=1"
 PRODUCT = "/api/products/42"
 POLICIES = "/api/policies"
 ORDER_INTAKE = "/api/orders/intake-status"
+PAYMENT_STATUS = "/api/payments/checkout-status"
 PATHS = [HEALTH, CATEGORIES, PRODUCT_LIST, PRODUCT, POLICIES]
 
 
@@ -38,6 +39,7 @@ class PublicPathCheckTest(unittest.TestCase):
         self.reply(PRODUCT, {"data": self.product})
         self.reply(POLICIES, {"data": self.policy})
         self.reply(ORDER_INTAKE, {"data": {"acceptingNewOrders": True}})
+        self.reply(PAYMENT_STATUS, {"data": {"paymentConfigured": True}})
         fixture = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -101,6 +103,7 @@ class PublicPathCheckTest(unittest.TestCase):
     def test_checks_only_fixed_public_paths_without_credentials_or_proxies(self):
         checks = self.run_check()
         self.assertNotIn("ORDER_INTAKE", checks)
+        self.assertNotIn("PAYMENT_CONFIGURATION", checks)
         self.assertEqual(self.requests, [("GET", path, None, None) for path in PATHS])
         self.assertTrue(all(check["status"] == "PASS" for check in checks.values()))
         self.assertEqual(checks["PRODUCT_DETAIL"]["observed"], {"availability": "ON_SALE"})
@@ -146,6 +149,35 @@ class PublicPathCheckTest(unittest.TestCase):
         checks = self.run_check(code=1, **{"expected-order-intake": "true"})
         self.assert_reason(checks["ORDER_INTAKE"], "REDIRECT_REJECTED")
         self.assertEqual([path for _, path, _, _ in self.requests], [*PATHS, ORDER_INTAKE])
+
+    def test_payment_configuration_checks_both_values_and_combines_with_intake(self):
+        for configured, expectation in ((True, "true"), (False, "false")):
+            with self.subTest(expectation=expectation):
+                self.requests.clear()
+                self.reply(PAYMENT_STATUS, {"data": {"paymentConfigured": configured, "extra": MARKER}})
+                checks = self.run_check(**{"expected-payment-configured": expectation, "expected-order-intake": "true"})
+                self.assertEqual(checks["PAYMENT_CONFIGURATION"],
+                                 {"id": "PAYMENT_CONFIGURATION", "status": "PASS", "reason": "MATCH"})
+                self.assertEqual(checks["ORDER_INTAKE"]["status"], "PASS")
+                self.assertEqual(self.requests, [("GET", path, None, None) for path in [*PATHS, ORDER_INTAKE, PAYMENT_STATUS]])
+
+    def test_payment_configuration_reports_mismatch_invalid_shape_and_http_errors(self):
+        options = {"expected-payment-configured": "true"}
+        self.reply(PAYMENT_STATUS, {"data": {"paymentConfigured": False}})
+        self.assert_reason(self.run_check(code=1, **options)["PAYMENT_CONFIGURATION"], "PAYMENT_CONFIGURATION_MISMATCH")
+        for body in ({"data": {}}, {"data": {"paymentConfigured": "true"}}, {"data": {"paymentConfigured": 1}}):
+            with self.subTest(body=body):
+                self.reply(PAYMENT_STATUS, body)
+                self.assert_reason(self.run_check(code=1, **options)["PAYMENT_CONFIGURATION"], "INVALID_RESPONSE_SHAPE")
+        self.reply(PAYMENT_STATUS, {}, code=503)
+        self.assert_reason(self.run_check(code=2, **options)["PAYMENT_CONFIGURATION"], "TEMPORARILY_UNAVAILABLE")
+        self.disconnect_paths.add(PAYMENT_STATUS)
+        self.assert_reason(self.run_check(code=2, **options)["PAYMENT_CONFIGURATION"], "TRANSPORT_UNAVAILABLE")
+        self.disconnect_paths.clear()
+        self.requests.clear()
+        self.reply(PAYMENT_STATUS, {}, code=302, Location=f"{self.origin}/{MARKER}")
+        self.assert_reason(self.run_check(code=1, **options)["PAYMENT_CONFIGURATION"], "REDIRECT_REJECTED")
+        self.assertEqual([path for _, path, _, _ in self.requests], [*PATHS, PAYMENT_STATUS])
 
     def test_allows_intentionally_disabled_signup_and_non_sale_stock_states(self):
         self.reply(POLICIES, {"data": {"revision": 0, "signupReady": False, "documents": []}})
@@ -234,6 +266,7 @@ class PublicPathCheckTest(unittest.TestCase):
             ({"product-id": "42/extra"}, "INVALID_EXPECTATION"),
             ({"expected-signup-ready": "1"}, "INVALID_EXPECTATION"),
             ({"expected-order-intake": "1"}, "INVALID_EXPECTATION"),
+            ({"expected-payment-configured": "1"}, "INVALID_EXPECTATION"),
         ]
         for options, reason in cases:
             with self.subTest(options=options):

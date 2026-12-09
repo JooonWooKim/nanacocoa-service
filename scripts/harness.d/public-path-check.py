@@ -21,7 +21,8 @@ POLICY_CODES = {"TERMS", "PRIVACY", "SELLER_INFO", "SHIPPING_RETURN", "EMAIL_REC
 REQUIRED_ARGUMENTS = {"--base-url", "--product-id", "--expected-availability",
                       "--expected-policy-revision", "--expected-signup-ready"}
 ORDER_INTAKE_ARGUMENT = "--expected-order-intake"
-ARGUMENTS = REQUIRED_ARGUMENTS | {ORDER_INTAKE_ARGUMENT}
+PAYMENT_CONFIGURATION_ARGUMENT = "--expected-payment-configured"
+ARGUMENTS = REQUIRED_ARGUMENTS | {ORDER_INTAKE_ARGUMENT, PAYMENT_CONFIGURATION_ARGUMENT}
 DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 
@@ -47,6 +48,7 @@ class Expectations:
     policy_revision: int
     signup_ready: bool
     order_intake: Optional[bool]
+    payment_configured: Optional[bool]
 
 
 def parse_target(value):
@@ -94,12 +96,15 @@ def parse_arguments(args):
     availability = values["--expected-availability"]
     signup_ready = values["--expected-signup-ready"]
     order_intake = values.get(ORDER_INTAKE_ARGUMENT)
+    payment_configured = values.get(PAYMENT_CONFIGURATION_ARGUMENT)
     if (availability not in AVAILABILITIES or signup_ready not in {"true", "false"}
-            or order_intake not in {None, "true", "false"}):
+            or order_intake not in {None, "true", "false"}
+            or payment_configured not in {None, "true", "false"}):
         raise CheckIssue("INVALID_EXPECTATION")
     expected = Expectations(parse_integer(values["--product-id"], 1), availability,
                             parse_integer(values["--expected-policy-revision"], 0), signup_ready == "true",
-                            None if order_intake is None else order_intake == "true")
+                            None if order_intake is None else order_intake == "true",
+                            None if payment_configured is None else payment_configured == "true")
     return target, expected
 
 
@@ -243,11 +248,11 @@ def check_policy(body, expected):
     return observed
 
 
-def check_order_intake(body, expected):
+def check_boolean_status(body, field, expected, mismatch_reason):
     data = body.get("data") if isinstance(body, dict) else None
-    require_shape(isinstance(data, dict) and type(data.get("acceptingNewOrders")) is bool)
-    if data["acceptingNewOrders"] != expected.order_intake:
-        raise CheckIssue("ORDER_INTAKE_STATE_MISMATCH")
+    require_shape(isinstance(data, dict) and type(data.get(field)) is bool)
+    if data[field] != expected:
+        raise CheckIssue(mismatch_reason)
 
 
 def result(check_id, status, reason, observed=None):
@@ -266,7 +271,13 @@ def run_checks(target, expected):
         ("POLICY_CATALOG", "/api/policies", lambda body: check_policy(body, expected)),
     ]
     if expected.order_intake is not None:
-        probes.append(("ORDER_INTAKE", "/api/orders/intake-status", lambda body: check_order_intake(body, expected)))
+        probes.append(("ORDER_INTAKE", "/api/orders/intake-status",
+                       lambda body: check_boolean_status(body, "acceptingNewOrders", expected.order_intake,
+                                                         "ORDER_INTAKE_STATE_MISMATCH")))
+    if expected.payment_configured is not None:
+        probes.append(("PAYMENT_CONFIGURATION", "/api/payments/checkout-status",
+                       lambda body: check_boolean_status(body, "paymentConfigured", expected.payment_configured,
+                                                         "PAYMENT_CONFIGURATION_MISMATCH")))
     checks = []
     for check_id, path, validate in probes:
         try:

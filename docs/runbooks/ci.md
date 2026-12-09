@@ -93,7 +93,7 @@ JSON 형식으로 준비한 뒤 `./scripts/harness release-preflight --input <�
 1은 실패, 2는 미충족입니다. 후보 커밋과 대상 환경이 일치하는지 확인하고
 실제 배포는 출시 승인 담당자의 절차를 따릅니다.
 
-정책·배송비 대조 후에는 공개 경로에서 배포 대상의 판매·가입 상태를 확인합니다. 판매 공개 전에는 `--expected-order-intake true`로 새 주문 접수가 열렸는지 확인합니다. 주문 접수 중지 리허설에서는 `--expected-order-intake false`를 사용합니다. 결과를 대상 인수 기록에 남기고, 결제 승인과 환불은 운영 시험 주문으로 대조합니다. [첫 판매 공개 경로 점검](../product-specs/first-sale-public-path-check-prd.md#실행-계약)
+정책·배송비 대조 후에는 공개 경로에서 배포 대상의 판매·가입 상태를 확인합니다. 판매 공개 전에는 `--expected-order-intake true --expected-payment-configured true`로 주문 접수와 결제 설정 상태를 확인합니다. 접수 중지나 결제 비활성 리허설에서는 해당 옵션에 `false`를 지정합니다. 결과를 대상 인수 기록에 남기고, 결제 승인과 환불은 운영 시험 주문으로 대조합니다. [첫 판매 공개 경로 점검](../product-specs/first-sale-public-path-check-prd.md#실행-계약)
 
 첫 판매에서는 승인 원문을 포함한 최종 후보의 사전점검 입력과 같은 시험 주문의 결제·전체 환불, 출고·배송 확인 자료를 함께 검사합니다.
 
