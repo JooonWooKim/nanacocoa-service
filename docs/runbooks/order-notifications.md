@@ -21,6 +21,14 @@
 
 게시가 3회 실패하면 **실패** 상태로 남는다. 복구 후 실패 목록의 **재시도 요청**으로 해당 알림을 대기 상태로 돌린다. 작업자가 다음 주기에 처리하며 누적 시도 횟수와 마지막 실패 코드는 보존한다. 거래 상태 확인은 주문 상세와 기존 결제 운영 화면을 사용한다. 작업 로그에는 비식별 오류와 내부 알림 ID만 남긴다.
 
+## 첫 판매 배포 설정
+
+공용 Compose는 `NOTIFICATIONS_ENABLED`와 `NOTIFICATIONS_STARTS_AT`를 앱에 전달한다. 앱 설정은 각각 `notifications.enabled`와 `notifications.starts-at`으로 읽는다. 기본 설정은 비활성이고 시작 시각은 비어 있다. 기존 `compose.yaml`과 `src/main/resources/application.yml`은 초기화 스크립트가 보존하므로 두 템플릿의 알림 설정 항목을 기존 파일에도 반영해 앱 이미지를 다시 만든다.
+
+1. 승인된 UTC 시작 시각을 `NOTIFICATIONS_STARTS_AT`에 `Z` 형식으로 지정하고, `NOTIFICATIONS_ENABLED=true`를 모든 앱 인스턴스에 적용한다. 활성 상태에서 시작 시각이 비어 있거나 해석할 수 없으면 기동이 실패한다.
+2. 모든 앱이 같은 값으로 기동한 뒤 승인된 시험 주문에서 결제·출고·환불 안내가 각각 같은 주문 상세로 이어지는지 확인한다. 확인 기록에 후보와 시작 시각을 남긴다.
+3. 중지할 때는 `NOTIFICATIONS_ENABLED=false`를 적용한다. 재개할 때 승인된 `NOTIFICATIONS_STARTS_AT`를 유지하면 기존 작업자가 기준 이후 미처리 확정 기록을 다시 읽는다. [첫 판매 알림 배포 설정 PRD](../product-specs/first-sale-order-notifications-deployment-prd.md)
+
 ## 격리 검증
 
 - `./gradlew test --tests '*OrderNotification*'`의 기본 DB는 H2다. MySQL 8.4 검증 시 `NOTIFY_TEST_DB_URL`, `NOTIFY_MIGRATION_DB_URL`에 루프백 주소의 일회성 격리 DB 두 개를 지정한다. 마이그레이션용 DB는 비어 있어야 한다. 콘솔·로그에 운영 접속 정보나 고객 데이터를 남기지 않는다.
