@@ -35,6 +35,10 @@ product-image:
 policy:
   signup-enabled: ${POLICY_SIGNUP_ENABLED:false}
 
+notifications:
+  enabled: ${NOTIFICATIONS_ENABLED:false}
+  starts-at: "${NOTIFICATIONS_STARTS_AT:}"
+
 toss-payments:
   enabled: ${TOSS_PAYMENTS_ENABLED:false}
   base-url: ${TOSS_PAYMENTS_BASE_URL:https://api.tosspayments.com}
