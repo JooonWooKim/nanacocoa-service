@@ -1,0 +1,12 @@
+# 합성 검증용 예시입니다. 운영에는 승인된 정책 파일을 사용합니다.
+returns:
+  policy:
+    enabled: false
+    version: ""
+    approved-by: ""
+    approved-at: ""
+    guidance: ""
+    window-days: 0
+    allow-in-transit: null
+    allow-reapply: null
+    refund-after-failed-inspection: null

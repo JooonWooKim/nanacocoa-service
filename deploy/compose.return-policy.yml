@@ -1,0 +1,11 @@
+services:
+  app:
+    environment:
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/run/nanacocoa/return-policy.yml
+    volumes:
+      - type: bind
+        source: "${RETURN_POLICY_FILE:?RETURN_POLICY_FILE is required}"
+        target: /run/nanacocoa/return-policy.yml
+        read_only: true
+        bind:
+          create_host_path: false

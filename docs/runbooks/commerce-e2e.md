@@ -53,6 +53,8 @@ node src/test/js/commerce-signup-browser.cjs > build/e2e/mvp-shipping-fee-mobile
 
 배송비 3,000원 실행의 합계는 바로 구매 85,000원, 장바구니 86,000원이다. 금액별 승인·환불 실패와 복구를 대조하는 기존 HTTP 6개는 배송비 기본값으로 별도 기동해 실행한다.
 
+반품 정책 배포 설정을 검증할 때는 `COMMERCE_E2E_EXTERNALRETURNPOLICY=true`를 지정해 테스트 서버의 기본 합성 정책 주입을 끈다. 합성 YAML의 절대 경로를 `SPRING_CONFIG_ADDITIONAL_LOCATION`에 `file:` 접두어와 함께 지정한다. 택배사 파일을 동시에 검증할 때는 합성 택배사 파일을 `SPRING_CONFIG_IMPORT`로 전달한다. 정책 파일을 미지정하거나 비활성으로 두면 주문 조회와 신규 신청의 `RETURN_01` 응답을 확인한다. 유효한 합성 정책으로 재기동한 뒤 반품 신청의 정책 버전과 전액 환불을 대조한다.
+
 ## 가상 데이터와 시나리오
 
 이메일은 buyer@example.test, admin@example.test, other@example.test이고 공통 가상
