@@ -1,0 +1,10 @@
+# 합성 검증용 예시입니다. 운영에는 승인된 택배사 설정 파일을 사용합니다.
+shipping:
+  carriers:
+    example-link:
+      name: 가상 링크 택배
+      tracking-pattern: '[0-9]{10}'
+      tracking-url: 'https://carrier.example.test/track/{tracking}'
+    example-copy:
+      name: 가상 복사 택배
+      tracking-pattern: '[A-Z]{2}[0-9]{8}'
