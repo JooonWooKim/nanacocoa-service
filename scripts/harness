@@ -29,7 +29,8 @@ usage() {
   public-path-check --base-url <주소> --product-id <번호>
                     --expected-availability <상태> --expected-policy-revision <정수>
                     --expected-signup-ready <true|false> [--expected-order-intake <true|false>]
-                    공개 경로의 판매·가입 상태와 선택한 주문 접수 상태를 확인합니다
+                    [--expected-payment-configured <true|false>]
+                    공개 경로의 판매·가입 상태와 선택한 주문 접수·결제 설정 상태를 확인합니다
   payment-acceptance-check --input <파일> --candidate <전체 커밋 SHA> --target <별칭>
                     첫 판매 승인·전체 환불 및 구매자 확인 자료를 대조합니다
   shipping-acceptance-check --input <파일> --candidate <전체 커밋 SHA> --target <별칭>
