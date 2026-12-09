@@ -22,6 +22,7 @@ const ordersApi = {
 };
 const orderIntakePausedMessage = "현재 새 주문 접수가 일시 중지되었습니다.";
 const paymentsApi = {
+  checkoutStatus: "/api/payments/checkout-status",
   clientConfig: "/api/payments/client-config",
   confirm: "/api/payments/confirm",
   detail: (paymentId) => `/api/payments/${encodeURIComponent(paymentId)}`,
@@ -1693,6 +1694,68 @@ async function fetchCheckoutTerms() {
   throw error;
 }
 
+function initCheckoutPaymentNotice({ notice, status, retry, submitButton, checkoutLocked, setPaymentAllowed }) {
+  let confirmed;
+  let pending;
+
+  async function refresh() {
+    if (pending || checkoutLocked()) return;
+    const request = new AbortController();
+    pending = request;
+    const focused = document.activeElement === retry;
+    retry.disabled = true;
+    notice.hidden = false;
+    status.textContent = "결제 가능 여부를 확인하고 있습니다.";
+    setPaymentAllowed(false);
+
+    const timeout = window.setTimeout(() => request.abort(), 5000);
+    let paymentConfigured;
+    try {
+      const response = await fetch(paymentsApi.checkoutStatus, {
+        cache: "no-store", credentials: "omit", signal: request.signal,
+      });
+      const body = await readJson(response);
+      if (!request.signal.aborted && response.ok && typeof body?.data?.paymentConfigured === "boolean") {
+        paymentConfigured = body.data.paymentConfigured;
+      }
+    } catch {
+      // Keep a previously confirmed pause if the status cannot be refreshed.
+    } finally {
+      window.clearTimeout(timeout);
+    }
+
+    if (pending !== request) return;
+    pending = null;
+    if (checkoutLocked()) return;
+    retry.disabled = false;
+    confirmed = paymentConfigured ?? confirmed;
+    setPaymentAllowed(confirmed !== false);
+
+    const restoreFocus = focused && [document.body, retry].includes(document.activeElement);
+    notice.hidden = paymentConfigured === true && !(restoreFocus && submitButton.disabled);
+    if (paymentConfigured === false) {
+      status.textContent = "현재 결제를 이용할 수 없습니다. 잠시 후 다시 확인해 주세요.";
+    } else if (confirmed === false) {
+      status.textContent = "결제 이용이 중지된 상태입니다. 잠시 후 다시 확인해 주세요.";
+    } else if (paymentConfigured === undefined) {
+      status.textContent = "결제 가능 여부를 확인하지 못했습니다. 결제 시 다시 확인합니다.";
+    } else {
+      status.textContent = "결제를 이용할 수 있습니다.";
+    }
+    if (restoreFocus) (notice.hidden ? submitButton : retry).focus();
+  }
+
+  retry.addEventListener("click", refresh);
+  window.addEventListener("pagehide", () => {
+    pending?.abort();
+    pending = null;
+  });
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) refresh();
+  });
+  refresh();
+}
+
 async function fetchTossPaymentClientKey() {
   const response = await requestAuth(paymentsApi.clientConfig, { cache: "no-store" });
   const body = await readJson(response);
@@ -1847,6 +1910,9 @@ async function initCheckoutPage() {
   const intakeStatus = form?.querySelector("[data-checkout-intake-status]");
   const intakeRetry = form?.querySelector("[data-checkout-intake-retry]");
   const intakeBack = form?.querySelector("[data-checkout-intake-back]");
+  const paymentNotice = form?.querySelector("[data-checkout-payment-status]");
+  const paymentStatus = form?.querySelector("[data-checkout-payment-message]");
+  const paymentStatusRetry = form?.querySelector("[data-checkout-payment-retry]");
   const resultPanel = page.querySelector("[data-checkout-result]");
   const resultEyebrow = resultPanel?.querySelector("[data-payment-result-eyebrow]");
   const resultTitle = resultPanel?.querySelector("[data-payment-result-title]");
@@ -1867,7 +1933,8 @@ async function initCheckoutPage() {
       || !productName || !unitPrice || !lineTotal || !subtotal || !shippingFeeAmount || !orderTotal || !resultPanel
       || !resultEyebrow || !resultTitle || !resultMessage || !resultOrderId
       || !resultTotal || !statusCheckButton || !paymentRetryButton || !startNewOrderButton || !paymentReturnLink
-      || !intakeNotice || !intakeStatus || !intakeRetry || !intakeBack) {
+      || !intakeNotice || !intakeStatus || !intakeRetry || !intakeBack
+      || !paymentNotice || !paymentStatus || !paymentStatusRetry) {
     renderCheckoutGuard(guard, "주문 페이지를 표시하지 못했습니다. 잠시 후 다시 시도해 주세요.");
     return;
   }
@@ -2439,6 +2506,7 @@ async function initCheckoutPage() {
   }
   let submissionInProgress = false;
   let checkoutInvalidated = false;
+  let paymentStatusAllowsSubmission = false;
   let { shippingFee, acceptingNewOrders = true } = checkoutTerms;
   const clearPurchaseConsent = setupCheckoutAgreements(form, page);
 
@@ -2447,9 +2515,17 @@ async function initCheckoutPage() {
     intakeBack.textContent = "장바구니로 돌아가기";
   }
 
-  function renderCheckoutIntake() {
+  function checkoutLocked() {
+    return form.hidden || submissionInProgress || checkoutInvalidated;
+  }
+
+  function canSubmitCheckout() {
+    return !checkoutLocked() && acceptingNewOrders && paymentStatusAllowsSubmission;
+  }
+
+  function renderCheckoutAvailability() {
     intakeNotice.hidden = acceptingNewOrders;
-    submitButton.disabled = submissionInProgress || checkoutInvalidated || !acceptingNewOrders;
+    submitButton.disabled = !canSubmitCheckout();
   }
 
   function applyCheckoutTerms(terms) {
@@ -2457,7 +2533,7 @@ async function initCheckoutPage() {
     acceptingNewOrders = terms.acceptingNewOrders ?? acceptingNewOrders;
     if (!acceptingNewOrders) intakeStatus.textContent = orderIntakePausedMessage;
     renderOrderTotal();
-    renderCheckoutIntake();
+    renderCheckoutAvailability();
   }
 
   intakeRetry.addEventListener("click", async () => {
@@ -2469,7 +2545,8 @@ async function initCheckoutPage() {
       applyCheckoutTerms(terms);
       if (acceptingNewOrders) {
         setCheckoutMessage(messageBox, "주문을 접수할 수 있습니다. 결제 금액을 확인해 주세요.");
-        submitButton.focus();
+        if (!submitButton.disabled) submitButton.focus();
+        else if (!paymentNotice.hidden && !paymentStatusRetry.disabled) paymentStatusRetry.focus();
       }
     } catch (error) {
       if (error.requiresLogin) showShippingFeeError(error);
@@ -2582,7 +2659,7 @@ async function initCheckoutPage() {
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (submissionInProgress || checkoutInvalidated || !acceptingNewOrders) return;
+    if (!canSubmitCheckout()) return;
     if(cartPriceConfirmation){setCheckoutMessage(messageBox,"변경된 가격을 먼저 확인해 주세요.");return;}
 
     const shippingAddress = validateShippingAddress();
@@ -2638,7 +2715,7 @@ async function initCheckoutPage() {
         if (error.code === "ORDER_08") {
           acceptingNewOrders = false;
           intakeStatus.textContent = orderIntakePausedMessage;
-          renderCheckoutIntake();
+          renderCheckoutAvailability();
           intakeRetry.focus();
           return;
         }
@@ -2702,7 +2779,7 @@ async function initCheckoutPage() {
         error.requiresLogin ? checkoutLoginHref() : null);
     } finally {
       submissionInProgress = false;
-      renderCheckoutIntake();
+      renderCheckoutAvailability();
       renderOrderTotal();
     }
   });
@@ -2717,12 +2794,20 @@ async function initCheckoutPage() {
     isSubmitting: () => submissionInProgress,
     onPrivateDataCleared() {
       checkoutInvalidated = true;
+      paymentStatusRetry.disabled = true;
       buyerName.textContent = "";
       buyerEmail.textContent = "";
       customerRequestPreset.value = "";
       customerRequestInput.value = "";
       customerRequestCustom.hidden = true;
       addressSearchButton.disabled = true;
+    },
+  });
+  initCheckoutPaymentNotice({
+    notice: paymentNotice, status: paymentStatus, retry: paymentStatusRetry, submitButton, checkoutLocked,
+    setPaymentAllowed(allowed) {
+      paymentStatusAllowsSubmission = allowed;
+      renderCheckoutAvailability();
     },
   });
 }
