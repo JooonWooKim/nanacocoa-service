@@ -9,6 +9,7 @@ import com.nanacocoa.server.order.config.ReturnPolicy;
 import com.nanacocoa.server.payment.pg.*;
 import com.nanacocoa.server.products.entity.*;
 import com.nanacocoa.server.products.repository.ProductsRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -56,7 +57,8 @@ public class CommerceE2eServer {
             return new SnapshotService(members, jdbc, pg);
         }
         @Bean ApplicationRunner seed(MemberRepository members, ProductsRepository products,
-                                     PasswordEncoder passwords, ReturnPolicy policy) {
+                                     PasswordEncoder passwords, ReturnPolicy policy,
+                                     @Value("${commerce.e2e.external-return-policy:false}") boolean externalReturnPolicy) {
             return args -> {
                 for (String role : List.of("buyer", "admin", "other")) {
                     var member = Member.builder().email(role+"@example.test").name("가상 "+role)
@@ -70,10 +72,17 @@ public class CommerceE2eServer {
                         .imageUrl("/logo.png").build();
                     p.updateInventory(20, SaleStatus.ON_SALE, 0); products.saveAndFlush(p);
                 }
-                policy.setEnabled(true); policy.setVersion("test-only-v1"); policy.setApprovedBy("test-operator");
-                policy.setApprovedAt("2026-01-01T00:00:00Z"); policy.setGuidance("가상 검증 정책 · 실제 운영 승인이 아닙니다.");
-                policy.setWindowDays(14); policy.setAllowInTransit(true); policy.setAllowReapply(true);
-                policy.setRefundAfterFailedInspection(true);
+                if (!externalReturnPolicy) {
+                    policy.setEnabled(true);
+                    policy.setVersion("test-only-v1");
+                    policy.setApprovedBy("test-operator");
+                    policy.setApprovedAt("2026-01-01T00:00:00Z");
+                    policy.setGuidance("가상 검증 정책 · 실제 운영 승인이 아닙니다.");
+                    policy.setWindowDays(14);
+                    policy.setAllowInTransit(true);
+                    policy.setAllowReapply(true);
+                    policy.setRefundAfterFailedInspection(true);
+                }
                 System.out.println("E2E_READY http://127.0.0.1:18082/checkout.html?id=1");
             };
         }

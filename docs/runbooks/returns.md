@@ -38,6 +38,21 @@ returns:
 - 설정 활성화가 Toss 운영 결제나 자동 복구를 활성화하지 않는다. PG 설정은
   [결제 환경 절차](payment-environment.md)를 별도로 따른다.
 
+### 첫 판매 Compose 설정
+
+게시할 배송·반품 원문과 대조한 승인 설정을 별도 YAML로 저장한다. 파일은 앱 컨테이너 사용자 `10001`이 읽을 수 있어야 한다. 기본값을 담은 예시를 참고한다. [정책 설정 예시](../../deploy/templates/return-policy.example.yml) · [원문과 설정 대조](service-policy.md#운영-활성화-전-대조)
+
+승인 파일의 절대 경로를 `RETURN_POLICY_FILE`에 넣고 다음 설정을 함께 적용한다. 택배사 파일을 사용하는 배포에서는 `SHIPPING_CARRIERS_FILE`도 지정하고 `-f deploy/compose.shipping-carriers.yml`을 같은 명령에 포함한다. 앱은 두 설정 파일을 읽기 전용으로 읽는다.
+
+```sh
+RETURN_POLICY_FILE=/path/to/approved-return-policy.yml \
+  docker compose -f compose.yaml -f deploy/compose.return-policy.yml up -d app
+```
+
+선택 설정을 적용하면 파일이 필수다. 파일 누락이나 읽기 실패, YAML 파싱·형변환 오류는 배포를 막는다. 비활성이나 승인 조건이 유효하지 않은 정책은 앱에서 신규 신청·처리를 `RETURN_01`로 보류한다. 기본 Compose는 기존 앱 설정을 읽으며 미설정 기본값은 비활성이다.
+
+같은 승인 버전을 모든 앱 인스턴스에 적용한다. 정책 교체 전에 진행 중인 신청과 미확정 거래를 대조한다. 파일을 교체한 뒤 가동 중인 스택에서 앱만 갱신할 때는 위 명령의 `up -d app` 대신 `up -d --no-deps --force-recreate app`을 사용한다. 시험 주문의 정책 버전과 최초 결제액 기준 전액 환불을 확인한다. [정책 배포 설정 PRD](../product-specs/first-sale-return-policy-deployment-prd.md)
+
 ## 구매자와 운영자 흐름
 
 1. 구매자는 orders.html 상세에서 서버가 허용하는 전체 취소·반품을 신청한다.
