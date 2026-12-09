@@ -19,12 +19,15 @@
 ```sh
 ./scripts/harness public-path-check --base-url "$PUBLIC_TARGET_ORIGIN" \
   --product-id "$APPROVED_PRODUCT_ID" --expected-availability ON_SALE \
-  --expected-policy-revision "$APPROVED_POLICY_REVISION" --expected-signup-ready true
+  --expected-policy-revision "$APPROVED_POLICY_REVISION" --expected-signup-ready true \
+  --expected-order-intake true
 ```
 
-출시 담당자는 승인된 상품 ID와 대상의 기대 상태를 입력한다. 판매 상태는 `ON_SALE`, `SOLD_OUT`, `STOPPED`, 가입 가능 여부는 `true` 또는 `false`를 받는다. 비공개 리허설에서는 정책 리비전 `0`과 가입 `false`를 대조할 수 있다. 주소는 HTTPS 원점만 받으며 합성 환경은 숫자 루프백의 HTTP를 허용한다.
+출시 담당자는 승인된 상품 ID와 대상의 기대 상태를 입력한다. 판매 상태는 `ON_SALE`, `SOLD_OUT`, `STOPPED`, 가입과 주문 접수 가능 여부는 각각 `true` 또는 `false`를 받는다. 판매 공개 전에는 `--expected-order-intake true`, 접수 중지 리허설에서는 `--expected-order-intake false`를 사용한다. 비공개 리허설에서는 정책 리비전 `0`과 가입 `false`를 대조할 수 있다. 주소는 HTTPS 원점만 받으며 합성 환경은 숫자 루프백의 HTTP를 허용한다.
 
 상태 확인, 카테고리, 상품 검색 첫 페이지, 지정 상품 상세, 정책 목록을 GET 한다. 지정 상품이 첫 페이지에 있으면 목록과 상세의 판매 상태를 각각 비교한다. 판매 중을 기대할 때 빈 상품 목록은 실패다. 제품 식별자나 정책 원문 대신 고정 사유 코드와 확인한 판매 상태·리비전·가입 가능 여부만 JSON에 담는다. 요청은 5초 제한, 응답은 최대 2 MiB이며 리다이렉트·프록시·쿠키·인증 헤더를 사용하지 않는다.
+
+`--expected-order-intake` 옵션을 지정하면 여섯 번째 공개 경로인 `GET /api/orders/intake-status`를 조회한다. `data.acceptingNewOrders`가 기대한 Boolean과 일치하는지 `ORDER_INTAKE` 항목으로 보고한다. 옵션을 생략하면 기존 다섯 경로만 점검한다. [주문 접수 상태 점검 PRD](first-sale-public-order-intake-check-prd.md)
 
 | 결과 | 종료 코드 | 판정 기준 |
 | --- | --- | --- |

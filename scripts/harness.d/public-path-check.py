@@ -18,7 +18,10 @@ TIMEOUT_SECONDS = 5
 MAX_LONG = 2**63 - 1
 AVAILABILITIES = {"ON_SALE", "SOLD_OUT", "STOPPED"}
 POLICY_CODES = {"TERMS", "PRIVACY", "SELLER_INFO", "SHIPPING_RETURN", "EMAIL_RECEIVE"}
-ARGUMENTS = {"--base-url", "--product-id", "--expected-availability", "--expected-policy-revision", "--expected-signup-ready"}
+REQUIRED_ARGUMENTS = {"--base-url", "--product-id", "--expected-availability",
+                      "--expected-policy-revision", "--expected-signup-ready"}
+ORDER_INTAKE_ARGUMENT = "--expected-order-intake"
+ARGUMENTS = REQUIRED_ARGUMENTS | {ORDER_INTAKE_ARGUMENT}
 DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 
@@ -43,6 +46,7 @@ class Expectations:
     availability: str
     policy_revision: int
     signup_ready: bool
+    order_intake: Optional[bool]
 
 
 def parse_target(value):
@@ -84,15 +88,18 @@ def parse_arguments(args):
         if flag not in ARGUMENTS or flag in values or not value or value.startswith("--"):
             raise CheckIssue("INVALID_ARGUMENTS")
         values[flag] = value
-    if values.keys() != ARGUMENTS:
+    if not REQUIRED_ARGUMENTS <= values.keys():
         raise CheckIssue("EXPECTATIONS_MISSING", "BLOCKED")
     target = parse_target(values["--base-url"])
     availability = values["--expected-availability"]
     signup_ready = values["--expected-signup-ready"]
-    if availability not in AVAILABILITIES or signup_ready not in {"true", "false"}:
+    order_intake = values.get(ORDER_INTAKE_ARGUMENT)
+    if (availability not in AVAILABILITIES or signup_ready not in {"true", "false"}
+            or order_intake not in {None, "true", "false"}):
         raise CheckIssue("INVALID_EXPECTATION")
     expected = Expectations(parse_integer(values["--product-id"], 1), availability,
-                            parse_integer(values["--expected-policy-revision"], 0), signup_ready == "true")
+                            parse_integer(values["--expected-policy-revision"], 0), signup_ready == "true",
+                            None if order_intake is None else order_intake == "true")
     return target, expected
 
 
@@ -236,6 +243,13 @@ def check_policy(body, expected):
     return observed
 
 
+def check_order_intake(body, expected):
+    data = body.get("data") if isinstance(body, dict) else None
+    require_shape(isinstance(data, dict) and type(data.get("acceptingNewOrders")) is bool)
+    if data["acceptingNewOrders"] != expected.order_intake:
+        raise CheckIssue("ORDER_INTAKE_STATE_MISMATCH")
+
+
 def result(check_id, status, reason, observed=None):
     check = {"id": check_id, "status": status, "reason": reason}
     if observed is not None:
@@ -244,13 +258,15 @@ def result(check_id, status, reason, observed=None):
 
 
 def run_checks(target, expected):
-    probes = (
+    probes = [
         ("HEALTH", "/actuator/health", check_health),
         ("PRODUCT_CATEGORIES", "/api/products/categories", check_categories),
         ("PRODUCT_LIST", "/api/products/search?page=1", lambda body: check_product_list(body, expected)),
         ("PRODUCT_DETAIL", f"/api/products/{expected.product_id}", lambda body: check_product_detail(body, expected)),
         ("POLICY_CATALOG", "/api/policies", lambda body: check_policy(body, expected)),
-    )
+    ]
+    if expected.order_intake is not None:
+        probes.append(("ORDER_INTAKE", "/api/orders/intake-status", lambda body: check_order_intake(body, expected)))
     checks = []
     for check_id, path, validate in probes:
         try:
