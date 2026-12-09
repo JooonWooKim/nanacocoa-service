@@ -15,6 +15,7 @@ CATEGORIES = "/api/products/categories"
 PRODUCT_LIST = "/api/products/search?page=1"
 PRODUCT = "/api/products/42"
 POLICIES = "/api/policies"
+ORDER_INTAKE = "/api/orders/intake-status"
 PATHS = [HEALTH, CATEGORIES, PRODUCT_LIST, PRODUCT, POLICIES]
 
 
@@ -36,6 +37,7 @@ class PublicPathCheckTest(unittest.TestCase):
         self.reply(PRODUCT_LIST, {"data": {"items": [self.product], "totalItems": 1, "page": 1, "totalPages": 1}})
         self.reply(PRODUCT, {"data": self.product})
         self.reply(POLICIES, {"data": self.policy})
+        self.reply(ORDER_INTAKE, {"data": {"acceptingNewOrders": True}})
         fixture = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -98,10 +100,52 @@ class PublicPathCheckTest(unittest.TestCase):
 
     def test_checks_only_fixed_public_paths_without_credentials_or_proxies(self):
         checks = self.run_check()
+        self.assertNotIn("ORDER_INTAKE", checks)
         self.assertEqual(self.requests, [("GET", path, None, None) for path in PATHS])
         self.assertTrue(all(check["status"] == "PASS" for check in checks.values()))
         self.assertEqual(checks["PRODUCT_DETAIL"]["observed"], {"availability": "ON_SALE"})
         self.assertEqual(checks["POLICY_CATALOG"]["observed"], {"revision": 4, "signupReady": True})
+
+    def test_order_intake_matches_both_explicit_expectations(self):
+        for state, expectation in ((True, "true"), (False, "false")):
+            with self.subTest(expectation=expectation):
+                self.requests.clear()
+                self.reply(ORDER_INTAKE, {"data": {"acceptingNewOrders": state, "extra": MARKER}})
+                checks = self.run_check(**{"expected-order-intake": expectation})
+                self.assertEqual(checks["ORDER_INTAKE"], {"id": "ORDER_INTAKE", "status": "PASS", "reason": "MATCH"})
+                self.assertEqual(self.requests, [("GET", path, None, None) for path in [*PATHS, ORDER_INTAKE]])
+
+    def test_order_intake_mismatch_fails_even_when_signup_and_sale_are_open(self):
+        self.reply(ORDER_INTAKE, {"data": {"acceptingNewOrders": False}})
+        checks = self.run_check(code=1, **{"expected-order-intake": "true"})
+        self.assert_reason(checks["ORDER_INTAKE"], "ORDER_INTAKE_STATE_MISMATCH")
+        self.assertEqual(checks["POLICY_CATALOG"]["status"], "PASS")
+        self.assertEqual(checks["PRODUCT_DETAIL"]["status"], "PASS")
+
+    def test_order_intake_requires_a_boolean(self):
+        for body in ({}, {"data": []}, {"data": {}}, {"data": {"acceptingNewOrders": "true"}},
+                     {"data": {"acceptingNewOrders": 1}}, {"data": {"acceptingNewOrders": None}}):
+            with self.subTest(body=body):
+                self.reply(ORDER_INTAKE, body)
+                checks = self.run_check(code=1, **{"expected-order-intake": "true"})
+                self.assert_reason(checks["ORDER_INTAKE"], "INVALID_RESPONSE_SHAPE")
+
+    def test_order_intake_unavailability_blocks_but_permanent_failure_takes_precedence(self):
+        self.reply(ORDER_INTAKE, {}, code=503)
+        checks = self.run_check(code=2, **{"expected-order-intake": "false"})
+        self.assert_reason(checks["ORDER_INTAKE"], "TEMPORARILY_UNAVAILABLE")
+        self.delay_paths.add(ORDER_INTAKE)
+        self.reply(ORDER_INTAKE, {"data": {"acceptingNewOrders": False}})
+        self.reply(PRODUCT, {}, code=404)
+        checks = self.run_check(code=1, **{"expected-order-intake": "false"})
+        self.assert_reason(checks["ORDER_INTAKE"], "REQUEST_TIMEOUT")
+        self.assert_reason(checks["PRODUCT_DETAIL"], "NOT_FOUND")
+
+    def test_order_intake_does_not_follow_redirects(self):
+        self.reply(ORDER_INTAKE, {}, code=302, Location=f"{self.origin}/{MARKER}")
+        checks = self.run_check(code=1, **{"expected-order-intake": "true"})
+        self.assert_reason(checks["ORDER_INTAKE"], "REDIRECT_REJECTED")
+        self.assertEqual([path for _, path, _, _ in self.requests], [*PATHS, ORDER_INTAKE])
 
     def test_allows_intentionally_disabled_signup_and_non_sale_stock_states(self):
         self.reply(POLICIES, {"data": {"revision": 0, "signupReady": False, "documents": []}})
@@ -189,6 +233,7 @@ class PublicPathCheckTest(unittest.TestCase):
             ({"product-id": "9223372036854775808"}, "INVALID_EXPECTATION"),
             ({"product-id": "42/extra"}, "INVALID_EXPECTATION"),
             ({"expected-signup-ready": "1"}, "INVALID_EXPECTATION"),
+            ({"expected-order-intake": "1"}, "INVALID_EXPECTATION"),
         ]
         for options, reason in cases:
             with self.subTest(options=options):
