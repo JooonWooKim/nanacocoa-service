@@ -171,6 +171,26 @@ class InventoryIntegrationTest {
         }
     }
 
+    @Test void exposesOnlyOrderIntakeStatusToAnonymousBuyers() throws Exception {
+        mvc.perform(get("/api/orders/intake-status"))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.data.acceptingNewOrders").value(true))
+            .andExpect(jsonPath("$.data.length()").value(1));
+        checkoutIntake.setAcceptingNewOrders(false);
+        try {
+            mvc.perform(get("/api/orders/intake-status"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.acceptingNewOrders").value(false))
+                .andExpect(jsonPath("$.data.length()").value(1));
+            mvc.perform(post("/api/orders/intake-status").with(csrf(mvc))).andExpect(status().isUnauthorized());
+            mvc.perform(get("/api/orders/checkout-fee")).andExpect(status().isUnauthorized());
+            mvc.perform(get("/api/orders/submission")).andExpect(status().isUnauthorized());
+            mvc.perform(get("/api/orders/NC_0000")).andExpect(status().isUnauthorized());
+        } finally {
+            checkoutIntake.setAcceptingNewOrders(true);
+        }
+    }
+
     @Test void pausesNewOrdersWithoutBlockingReplayOrExistingOrderFulfillment() throws Exception {
         Products product = product(4);
         var orderRequest = request(List.of(new OrderItemRequest(product.getId(), 1)));

@@ -71,6 +71,10 @@ public class OrderService {
 		return new OrderResponse.CheckoutFee(checkoutShipping.getFlatFeeWon(), checkoutIntake.isAcceptingNewOrders());
 	}
 
+	public OrderResponse.IntakeStatus intakeStatus() {
+		return new OrderResponse.IntakeStatus(checkoutIntake.isAcceptingNewOrders());
+	}
+
 	@Transactional(readOnly = true)
 	public OrderHistoryResponse.OrderPage listOrders(String pageValue, UserDetailsImpl userDetails) {
 		Member member = authenticatedMember(userDetails);
