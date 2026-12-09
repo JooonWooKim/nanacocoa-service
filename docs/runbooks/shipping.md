@@ -19,6 +19,21 @@ shipping:
 조회 주소를 생략하면 고객 화면에서 송장 번호를 복사할 수 있습니다. 송장 번호는
 최대 64자의 영문·숫자·하이픈이고 택배사별 정규식도 통과해야 합니다.
 
+### 첫 판매 Compose 설정
+
+승인된 카탈로그를 별도 YAML 파일로 저장하고 앱 컨테이너의 사용자 `10001`이 읽을 수 있게 배치합니다. 저장소의 예시 파일은 형식을 보여주는 합성 설정입니다. [택배사 설정 예시](../../deploy/templates/shipping-carriers.example.yml)
+
+승인 파일의 절대 경로를 `SHIPPING_CARRIERS_FILE`에 넣고 기본 Compose와 배송 설정을 함께 적용합니다. 앱은 파일을 읽기 전용으로 가져옵니다. 배송 설정을 선택했다면 파일 경로가 필요하며, 파일이 없거나 읽을 수 없거나 설정이 잘못되면 배송 설정 적용이 실패합니다. 기본 Compose만 실행할 때는 별도 파일 없이 기존 앱 설정을 사용합니다.
+
+```sh
+SHIPPING_CARRIERS_FILE=/path/to/approved-shipping-carriers.yml \
+  docker compose -f compose.yaml -f deploy/compose.shipping-carriers.yml up -d app
+```
+
+모든 앱 인스턴스에 같은 승인 파일을 적용합니다. 기존 앱 설정에서 카탈로그를 옮길 때는 택배사 코드별 설정 위치를 한 곳으로 정합니다. 이전 주문에서 사용한 코드도 유지하면 구매자 주문 상세에서 이름과 조회 링크를 계속 표시할 수 있습니다. 파일을 교체한 후 이미 가동 중인 스택에서 앱만 갱신할 때는 같은 명령의 `up -d app`을 `up -d --no-deps --force-recreate app`으로 바꿉니다. 배송 관리의 택배사 목록과 시험 주문의 배송 안내를 대조합니다. [첫 판매용 택배사 배포 설정 PRD](../product-specs/first-sale-shipping-carriers-deployment-prd.md)
+
+### 주문당 배송비
+
 첫 판매 주문의 고정 배송비는 `shipping.flat-fee-won` 또는 Compose의
 `SHIPPING_FLATFEEWON`으로 설정합니다. 승인된 원 단위 금액을 모든 앱 인스턴스에
 동일하게 적용하고, 게시 정책과 주문서의 결제 합계를 대조합니다. 미설정 기본값은 0원입니다.

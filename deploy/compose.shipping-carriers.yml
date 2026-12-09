@@ -1,0 +1,11 @@
+services:
+  app:
+    environment:
+      SPRING_CONFIG_IMPORT: file:/run/nanacocoa/shipping-carriers.yml
+    volumes:
+      - type: bind
+        source: "${SHIPPING_CARRIERS_FILE:?SHIPPING_CARRIERS_FILE is required}"
+        target: /run/nanacocoa/shipping-carriers.yml
+        read_only: true
+        bind:
+          create_host_path: false
