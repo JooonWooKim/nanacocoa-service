@@ -47,8 +47,8 @@
     const payload = reset ? {token, newPassword: form.elements.newPassword.value,
       passwordConfirmation: form.elements.passwordConfirmation.value} : {email: form.elements.email.value.trim()};
     if (reset && (payload.newPassword !== payload.passwordConfirmation
-        || new TextEncoder().encode(payload.newPassword).length > 72)) {
-      message.textContent = '새 비밀번호와 확인 값을 확인해주세요. 비밀번호는 72바이트 이내여야 합니다.';
+        || payload.newPassword.length < 8 || payload.newPassword.length > 72 || !payload.newPassword.trim())) {
+      message.textContent = '새 비밀번호와 확인 값을 확인해주세요. 비밀번호는 8~72자로 입력해주세요.';
       return;
     }
     const requestGeneration = ++generation;

@@ -651,3 +651,10 @@ CREATE INDEX idx_inventory_adjustments_product_time
 ```sql
 ALTER TABLE orders ADD COLUMN shipping_fee BIGINT NOT NULL DEFAULT 0;
 ```
+
+## `src/main/resources/db/migration/V23__profile_verification_attempts.sql`
+
+```sql
+ALTER TABLE members ADD COLUMN profile_verification_failures INT NOT NULL DEFAULT 0;
+ALTER TABLE members ADD COLUMN profile_verification_until_ms BIGINT NULL;
+```

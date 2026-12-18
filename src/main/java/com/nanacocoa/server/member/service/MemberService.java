@@ -8,6 +8,7 @@ import com.nanacocoa.server.member.dto.reqeust.UpdateMemberProfileRequest;
 import com.nanacocoa.server.member.dto.response.MemberProfileResponse;
 import com.nanacocoa.server.member.entity.Member;
 import com.nanacocoa.server.member.repository.MemberRepository;
+import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,19 +24,21 @@ import static com.nanacocoa.server.common.exception.ErrorCode.PASSWORD_CONFIRMAT
 @Service
 @RequiredArgsConstructor
 public class MemberService {
+    private final Clock clock;
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
     private final ProfileVerificationSession verificationSession;
 
-    @Transactional(readOnly = true)
+    // 비밀번호 불일치 응답에도 회원별 실패 횟수를 커밋한다.
+    @Transactional(noRollbackFor = NanacocoaException.class)
     public void verifyPassword(String email, VerifyMemberPasswordRequest request, String intent) {
         // 커스텀 헤더는 교차 출처 HTML form으로 확인 세션을 만드는 것을 차단합니다.
         if (!"1".equals(intent)) {
             throw new NanacocoaException(INVALID_REQUEST);
         }
-        Member member = findMember(email);
+        Member member = findMemberForUpdate(email);
         verificationSession.verify(email, member.getPassword(),
-                () -> member.checkPassword(passwordEncoder, request.getCurrentPassword()));
+                () -> member.verifyProfilePassword(passwordEncoder, request.getCurrentPassword(), clock.instant()));
     }
 
     @Transactional(readOnly = true)

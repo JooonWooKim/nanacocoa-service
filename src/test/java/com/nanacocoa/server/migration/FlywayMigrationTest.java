@@ -63,7 +63,7 @@ class FlywayMigrationTest {
 				.dataSource(url, username, "")
 				.locations("classpath:db/migration")
 				.load();
-		assertThat(allMigrations.migrate().migrationsExecuted).isEqualTo(2);
+		assertThat(allMigrations.migrate().migrationsExecuted).isEqualTo(3);
 
 		try (Connection connection = DriverManager.getConnection(url, username, "");
 			 Statement statement = connection.createStatement();
@@ -114,11 +114,13 @@ class FlywayMigrationTest {
 
 		try (Connection connection = DriverManager.getConnection(url, username, "");
 			 Statement statement = connection.createStatement();
-			 ResultSet resultSet = statement.executeQuery("select address, phone_number, email_receive_consent from members where email = 'legacy@example.com'")) {
+			 ResultSet resultSet = statement.executeQuery("select address, phone_number, email_receive_consent, profile_verification_failures, profile_verification_until_ms from members where email = 'legacy@example.com'")) {
 			assertThat(resultSet.next()).isTrue();
 			assertThat(resultSet.getString("address")).isEmpty();
 			assertThat(resultSet.getString("phone_number")).isEmpty();
 			assertThat(resultSet.getString("email_receive_consent")).isEqualTo("N");
+			assertThat(resultSet.getObject("profile_verification_failures")).isEqualTo(0);
+			assertThat(resultSet.getObject("profile_verification_until_ms")).isNull();
 		}
 
 		try (Connection connection = DriverManager.getConnection(url, username, ""); Statement statement = connection.createStatement();

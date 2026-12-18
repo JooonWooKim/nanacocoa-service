@@ -103,6 +103,26 @@ class RecoveryIntegrationTest {
         assertThat(tokenRows.findByTokenHash(RecoveryAdmissionService.hash(raw))).isPresent();
         assertThat(jdbc.queryForObject("select count(*) from password_recovery_tokens where token_hash=?",Long.class,raw)).isZero();
     }
+    @Test void bcryptAccountCanResetToFullKoreanPasswordAndLogin() throws Exception {
+        assertThat(members.findByEmail(email).orElseThrow().getPassword()).startsWith("$2");
+        String next = "가".repeat(72);
+        var request = new RecoveryRequests.Reset(tokens.issue(email).token(), next, next);
+        mvc.perform(post(ROOT+"/reset").with(csrf(mvc)).contentType("application/json")
+                .content(json.writeValueAsString(request))).andExpect(status().isOk());
+        String stored = members.findByEmail(email).orElseThrow().getPassword();
+        assertThat(stored).startsWith("{pbkdf2@SpringSecurity_v5_8}");
+        assertThat(passwords.matches("가".repeat(71)+"나", stored)).isFalse();
+        login(next);
+    }
+
+    @Test void bcryptRejectsLongerInputWithSameFirst72Bytes() {
+        String prefix = "가".repeat(24);
+        String stored = passwords.encode(prefix);
+        assertThat(stored).startsWith("$2");
+        assertThat(passwords.matches(prefix, stored)).isTrue();
+        assertThat(passwords.matches(prefix+"나", stored)).isFalse();
+    }
+
     @Test void resetConsumesOnceChangesPasswordAndInvalidatesAllSessions() throws Exception {
         var a=login(BEFORE);var b=login(BEFORE);String token=tokens.issue(email).token();
         mvc.perform(post(ROOT+"/reset").with(csrf(mvc)).contentType("application/json").content(json.writeValueAsString(reset(token))))
@@ -155,7 +175,11 @@ class RecoveryIntegrationTest {
         assertThatThrownBy(()->tokens.reset(new RecoveryRequests.Reset(raw,"        ","        "))).isInstanceOf(NanacocoaException.class);
         assertThatThrownBy(()->tokens.reset(new RecoveryRequests.Reset(raw,null,null))).isInstanceOf(NanacocoaException.class);
         assertThatThrownBy(()->tokens.reset(new RecoveryRequests.Reset(raw,"a".repeat(73),"a".repeat(73)))).isInstanceOf(NanacocoaException.class);
-        assertThatThrownBy(()->tokens.reset(new RecoveryRequests.Reset(raw,"가".repeat(25),"가".repeat(25)))).isInstanceOf(NanacocoaException.class);
+        for (var invalid : List.of(new RecoveryRequests.Reset(raw,"가".repeat(7),"가".repeat(7)),
+                new RecoveryRequests.Reset(raw,AFTER,BEFORE))) {
+            mvc.perform(post(ROOT+"/reset").with(csrf(mvc)).contentType("application/json")
+                    .content(json.writeValueAsString(invalid))).andExpect(status().isBadRequest());
+        }
         assertThatThrownBy(()->tokens.reset(new RecoveryRequests.Reset(raw,AFTER,BEFORE))).isInstanceOf(NanacocoaException.class);
         for(String bad:List.of("bad","z".repeat(43))) {
             mvc.perform(post(ROOT+"/reset").with(csrf(mvc)).contentType("application/json").content(json.writeValueAsString(reset(bad))))

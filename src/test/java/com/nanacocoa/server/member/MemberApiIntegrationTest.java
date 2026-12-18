@@ -3,6 +3,16 @@ package com.nanacocoa.server.member;
 import com.nanacocoa.server.member.entity.EmailReceiveConsent;
 import com.nanacocoa.server.member.entity.Member;
 import com.nanacocoa.server.member.repository.MemberRepository;
+import java.time.Clock;
+import java.time.Instant;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import static org.mockito.Mockito.when;
+import java.util.ArrayList;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +51,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "payment.reconciliation.enabled=false"
 })
 class MemberApiIntegrationTest {
+    @MockitoBean
+    private Clock clock;
+
+    @BeforeEach
+    void startClock() {
+        when(clock.instant()).thenReturn(Instant.EPOCH);
+    }
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -377,6 +395,42 @@ class MemberApiIntegrationTest {
     }
 
     @Test
+    void successfulVerificationResetsFailuresAcrossSessions() throws Exception {
+        var first = createAndLoginUnverifiedMember();
+        var second = login(new MockHttpSession());
+        for (int i = 0; i < 4; i++) {
+            verify(first, "incorrect").andExpect(status().isBadRequest());
+        }
+        verify(second, "current123!").andExpect(status().isOk());
+        verify(first, "incorrect").andExpect(status().isBadRequest());
+        verify(first, "current123!").andExpect(status().isOk());
+    }
+
+    @Test
+    void parallelSessionsShareExactlyFiveAttempts() throws Exception {
+        createAndLoginUnverifiedMember();
+        var pool = Executors.newFixedThreadPool(8);
+        var barrier = new CyclicBarrier(8);
+        var responses = new ArrayList<Future<Integer>>();
+        try {
+            for (int i = 0; i < 8; i++) {
+                var session = login(new MockHttpSession());
+                responses.add(pool.submit(() -> {
+                    barrier.await(20, TimeUnit.SECONDS);
+                    return verify(session, "incorrect").andReturn().getResponse().getStatus();
+                }));
+            }
+            var statuses = new ArrayList<Integer>();
+            for (var response : responses) statuses.add(response.get(30, TimeUnit.SECONDS));
+            assertThat(statuses).containsExactlyInAnyOrder(400, 400, 400, 400, 400, 429, 429, 429);
+            verify(login(new MockHttpSession()), "current123!").andExpect(status().isTooManyRequests())
+                    .andExpect(jsonPath("$.code").value("AUTH_04"));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void wrongPasswordRevokesGrantAndRepeatedFailuresAreLimited() throws Exception {
         MockHttpSession session = createAndLoginMember();
         for (int attempt = 0; attempt < 5; attempt++) {
@@ -386,6 +440,10 @@ class MemberApiIntegrationTest {
         verify(session, "current123!").andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("AUTH_04"));
         mockMvc.perform(get("/api/members/me").session(session)).andExpect(status().isForbidden());
+        var fresh = login(new MockHttpSession());
+        verify(fresh, "current123!").andExpect(status().isTooManyRequests());
+        when(clock.instant()).thenReturn(Instant.EPOCH.plusSeconds(300));
+        verify(fresh, "current123!").andExpect(status().isOk());
     }
 
     @Test
