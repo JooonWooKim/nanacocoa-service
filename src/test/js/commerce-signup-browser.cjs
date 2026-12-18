@@ -4,13 +4,13 @@ const {randomUUID} = require("node:crypto");
 const origin = "http://127.0.0.1:18082";
 const fixturePassword = "E2eFixture123!";
 const signup = {
-  email: `signup-${randomUUID()}@example.test`, password: fixturePassword,
+  email: `signup-${randomUUID()}@example.test`, password: "가".repeat(71) + "끝",
   name: "가상 구매자", address: "가상 테스트로 1", phoneNumber: "010-0000-0000", emailReceiveConsent: "N",
 };
 const shippingFee = Number(process.env.MVP_E2E_SHIPPING_FEE_WON || 0);
 const staleFee = shippingFee > 0 ? shippingFee - 1 : null;
 const verifyNotifications = process.env.MVP_E2E_VERIFY_NOTIFICATIONS === "true";
-const scenarios = ["required-consent", "signup", "login", "direct-purchase", "cart-purchase", "order-ownership", "fulfillment-refund"];
+const scenarios = ["required-consent", "cart-signup-return", "signup", "login", "direct-purchase", "saved-address", "cart-purchase", "order-ownership", "fulfillment-refund"];
 const won = amount => `${amount.toLocaleString("ko-KR")}원`;
 
 async function get(client, path) {
@@ -39,7 +39,7 @@ async function openProduct(page, id) {
   await page.locator("[data-buy-button]:enabled").waitFor();
 }
 
-async function pay(page, subtotal, quantity = 1, checkStale = false) {
+async function pay(page, subtotal, quantity = 1, checkStale = false, useSaved = false) {
   await page.locator("[data-checkout-form]").waitFor();
   assert.equal(await page.locator('script[src="/e2e-sdk.js"]').count(), 1, "체크아웃 모의 SDK");
   const amount = subtotal + shippingFee;
@@ -48,10 +48,20 @@ async function pay(page, subtotal, quantity = 1, checkStale = false) {
   if (quantity > 1) await page.locator('[name="quantity"]').fill(String(quantity));
   await page.locator("[data-checkout-total]").filter({hasText: won(subtotal + initialFee)}).waitFor();
   assert.equal(await page.locator("[data-checkout-subtotal]").textContent(), won(subtotal), "상품 합계");
-  await page.locator('[name="recipientName"]').fill(signup.name);
-  await page.locator('[name="phoneNumber"]').fill(signup.phoneNumber);
-  await page.locator('[name="shippingPostalCode"]').fill("12345");
-  await page.locator('[name="shippingAddress"]').fill(signup.address);
+  if (useSaved) {
+    await page.getByText("기본 배송지를 입력했습니다.", {exact: false}).waitFor();
+    for (const [name, expected] of Object.entries({
+      recipientName: signup.name, phoneNumber: signup.phoneNumber, shippingPostalCode: "54321",
+      shippingAddress: "가상 배송지", shippingAddressDetail: "테스트동",
+    })) {
+      assert.equal(await page.locator(`[name="${name}"]`).inputValue(), expected, "저장 배송지 자동 입력");
+    }
+  } else {
+    await page.locator('[name="recipientName"]').fill(signup.name);
+    await page.locator('[name="phoneNumber"]').fill(signup.phoneNumber);
+    await page.locator('[name="shippingPostalCode"]').fill("12345");
+    await page.locator('[name="shippingAddress"]').fill(signup.address);
+  }
   await page.locator("[data-checkout-consent-all]").check();
   if (initialFee !== shippingFee) {
     const rejected = waitForPost(page, "/api/orders");
@@ -65,8 +75,18 @@ async function pay(page, subtotal, quantity = 1, checkStale = false) {
   }
   assert.equal(await page.locator("[data-checkout-shipping-fee]").textContent(), won(shippingFee), "주문당 배송비");
   assert.equal(await page.locator("[data-checkout-total]").textContent(), price, "체크아웃 금액");
+  let pendingId;
+  if (useSaved) {
+    // 외부 요청은 브라우저 컨텍스트에서 차단한다. 첫 다운로드 실패 후 로컬 대역으로 재시도한다.
+    await page.evaluate(() => { delete window.TossPayments; });
+    await page.locator("[data-order-submit]").click();
+    await page.getByText(/결제 모듈을 불러오지 못했습니다/).waitFor();
+    pendingId = await page.locator("[data-payment-order-id]").textContent();
+    assert.equal((await get(page.request, `/api/orders/${pendingId}`)).status, "CREATED", "SDK 실패 시 승인 시작 전 상태 유지");
+    await page.addScriptTag({url: "/e2e-sdk.js"});
+  }
   const confirmed = waitForPost(page, "/api/payments/confirm");
-  await page.locator("[data-order-submit]").click();
+  await page.locator(useSaved ? "[data-payment-retry]" : "[data-order-submit]").click();
   const response = await confirmed;
   assert.ok([200, 201].includes(response.status()), "승인 HTTP 상태");
   const payment = (await response.json()).data;
@@ -75,7 +95,9 @@ async function pay(page, subtotal, quantity = 1, checkStale = false) {
 
   const orderId = await page.locator("[data-payment-order-id]").textContent();
   assert.ok(/^[\w-]{1,64}$/.test(orderId), "결제 결과 주문 번호");
+  if (useSaved) assert.equal(orderId, pendingId, "SDK 실패 후 같은 주문으로 결제");
   const detail = await get(page.request, `/api/orders/${orderId}`);
+  if (useSaved) assert.equal(detail.shippingAddress, "[54321] 가상 배송지 테스트동", "주문에 저장된 배송지");
   assert.equal(detail.status, "PAID", "서버 주문 상태");
   assert.equal(detail.totalAmount, amount, "서버 최종 합계");
   assert.equal(detail.shippingFee, shippingFee, "서버에 저장된 배송비");
@@ -141,6 +163,14 @@ async function run() {
       assert.equal(rejected.status(), 400, "필수 약관 누락 가입 거부");
       assert.equal((await rejected.json()).code, "COMMON_01", "가입 거부 코드");
     });
+    await check("cart-signup-return", async () => {
+      await openProduct(page, 2);
+      await page.locator("[data-cart-button]").click();
+      await page.locator("[data-login-signup]").click();
+      await page.waitForURL("**/signup.html?return=product&id=2");
+      await page.locator("[data-signup-login]").click();
+      await page.waitForURL("**/login.html?return=product&id=2");
+    });
     await check("signup", async () => {
       await page.goto("/index.html");
       await page.getByRole("link", {name: "상품 보기", exact: true}).click();
@@ -196,6 +226,20 @@ async function run() {
       checkPurchase(before, await snapshot(), directId, [1, 1]);
       return {amountKRW: directSubtotal + shippingFee, mockApprovals: 1, availableStockDelta: -2, staleFeeRejected: staleFee !== null};
     });
+    await check("saved-address", async () => {
+      await page.goto("/shipping-addresses.html");
+      await page.getByText("등록한 배송지가 없습니다.", {exact: true}).waitFor();
+      await page.locator("[data-address-new]").click();
+      const form = page.locator("[data-address-form]");
+      for (const [name, value] of Object.entries({
+        label: "배송용", recipientName: signup.name, phoneNumber: signup.phoneNumber,
+        postalCode: "54321", basicAddress: "가상 배송지", detailAddress: "테스트동",
+      })) await form.locator(`[name="${name}"]`).fill(value);
+      const saved = waitForPost(page, "/api/members/me/shipping-addresses");
+      await form.locator('button[type="submit"]').click();
+      assert.ok((await saved).ok(), "기본 배송지 등록");
+      await form.waitFor({state: "hidden"});
+    });
     await check("cart-purchase", async () => {
       const before = await snapshot();
       for (const id of [1, 2]) {
@@ -211,10 +255,10 @@ async function run() {
       await first.check();
       await second.check();
       await page.locator("[data-cart-buy]").click();
-      ({orderId: cartId} = await pay(page, 83_000));
+      ({orderId: cartId} = await pay(page, 83_000, 1, false, true));
       checkPurchase(before, await snapshot(), cartId, [1, 2]);
       assert.equal((await get(page.request, "/api/cart")).items.length, 0, "결제 확정 후 선택한 장바구니 정리");
-      return {amountKRW: 83_000 + shippingFee, mockApprovals: 1, availableStockDelta: -2};
+      return {amountKRW: 83_000 + shippingFee, sdkRetrySameOrder: true, mockApprovals: 1, availableStockDelta: -2};
     });
     await check("order-ownership", async () => {
       for (const orderId of [directId, cartId]) {

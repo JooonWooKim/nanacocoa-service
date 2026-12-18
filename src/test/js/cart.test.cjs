@@ -71,3 +71,46 @@ test('paused intake prevents order navigation but keeps cart editing usable',asy
  assert.deepEqual(h.calls.map(({options})=>options.method||'GET'),['GET','PUT']);
  assert.equal(h.nodes.buy.disabled,true);await h.nodes.buy.onclick();assert.equal(h.navigation.length,0);
 });
+
+test('가입과 로그인 사이에는 허용된 장바구니와 상품 복귀 정보만 보존한다', () => {
+  const context = vm.createContext({ URLSearchParams, window: {location: {}} });
+  vm.runInContext(login, context);
+  for (const [search, expected] of [
+    ['?return=cart&target=https://example.test', '?return=cart'],
+    ['?return=product&id=2&target=/admin', '?return=product&id=2'],
+    ['?return=product&id=../admin', ''],
+    ['?return=inventory', ''],
+  ]) {
+    context.window.location.search = search;
+    assert.equal(context.checkoutAccountHref('signup.html'), 'signup.html' + expected);
+    context.window.location.search = expected;
+    assert.equal(context.checkoutAccountHref('login.html'), 'login.html' + expected);
+  }
+});
+
+test('결제 SDK가 응답하지 않으면 대기를 끝내고 다음 호출에서 다시 로드한다', async () => {
+  const scripts = [];
+  let expire;
+  const context = vm.createContext({
+    window: {}, tossPaymentsScriptUrl: '/fixture', tossPaymentsSdkPromise: null,
+    setTimeout(fn, ms) { assert.equal(ms, 15000); expire = fn; },
+    clearTimeout() { expire = null; },
+    document: {
+      createElement() { return Object.assign(new EventTarget(), {dataset: {}, remove() {this.removed = true;}}); },
+      head: {append(element) {scripts.push(element);}},
+    },
+  });
+  vm.runInContext(script.slice(script.indexOf('function loadTossPaymentsSdk()'), script.indexOf('function randomUuid()')), context);
+  const first = context.loadTossPaymentsSdk();
+  assert.equal(context.loadTossPaymentsSdk(), first);
+  expire();
+  await assert.rejects(first, /지연/);
+  assert.equal(scripts[0].removed, true);
+  const retry = context.loadTossPaymentsSdk();
+  scripts[0].dispatchEvent(new Event('error'));
+  assert.equal(context.loadTossPaymentsSdk(), retry);
+  context.window.TossPayments = () => {};
+  scripts[1].dispatchEvent(new Event('load'));
+  assert.equal(await retry, context.window.TossPayments);
+  assert.equal(expire, null);
+});

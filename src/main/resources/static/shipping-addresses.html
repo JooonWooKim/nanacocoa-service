@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>배송지 관리 | nanacocoa</title>
-    <meta name="description" content="nanacocoa 회원 장바구니" />
+    <meta name="description" content="nanacocoa 회원 배송지 관리" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -95,7 +95,7 @@
       <button type="button" data-address-refresh>목록 다시 조회</button>
       <button type="button" data-address-new>새 배송지 입력</button>
       <div data-address-list></div>
-      <form class="checkout-card" data-address-form hidden novalidate>
+      <form method="post" class="checkout-card" data-address-form hidden novalidate>
         <h2>배송지 입력</h2><div class="checkout-fields"><label class="checkout-field"><span>배송지명</span><input name="label" type="text" maxlength="80" required /></label>
 <label class="checkout-field"><span>수령인 이름</span><input name="recipientName" type="text" maxlength="100" required /></label>
 <label class="checkout-field"><span>연락처</span><input name="phoneNumber" type="tel" maxlength="30" required /></label>

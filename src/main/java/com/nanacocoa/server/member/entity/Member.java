@@ -25,12 +25,15 @@ public class Member {
     private Long id;
 
     @Column(nullable = false, unique = true, length = 255)
+    @Setter(AccessLevel.NONE)
     private String email;
 
     @Column(nullable = false, length = 100)
     private String name;
 
     @Column(name = "password", nullable = false, length = 100)
+    @Setter(AccessLevel.NONE)
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private String password;
 
     @Column(name = "authentication_generation", nullable = false)

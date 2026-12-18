@@ -260,21 +260,32 @@ function loadTossPaymentsSdk() {
     script.async = true;
     script.dataset.tossPaymentsScript = "";
 
-    script.addEventListener("load", () => {
+    // 결제창이 아닌 SDK 다운로드에만 제한을 두고 기존 주문으로 재시도한다.
+    const timeout = setTimeout(() => fail("결제 모듈 응답이 지연되고 있습니다. 결제 계속하기를 눌러 주세요."), 15000);
+    function cleanup() {
+      clearTimeout(timeout);
+      script.removeEventListener("load", loaded);
+      script.removeEventListener("error", failed);
+    }
+    function fail(message) {
+      cleanup();
+      script.remove();
+      tossPaymentsSdkPromise = null;
+      reject(new Error(message));
+    }
+    function loaded() {
       if (typeof window.TossPayments !== "function") {
-        tossPaymentsSdkPromise = null;
-        reject(new Error("토스페이 결제 모듈을 초기화하지 못했습니다."));
+        fail("토스페이 결제 모듈을 초기화하지 못했습니다.");
         return;
       }
-
+      cleanup();
       resolve(window.TossPayments);
-    }, { once: true });
-
-    script.addEventListener("error", () => {
-      tossPaymentsSdkPromise = null;
-      reject(new Error("토스페이 결제 모듈을 불러오지 못했습니다. 네트워크 연결을 확인해 주세요."));
-    }, { once: true });
-
+    }
+    function failed() {
+      fail("토스페이 결제 모듈을 불러오지 못했습니다. 네트워크 연결을 확인해 주세요.");
+    }
+    script.addEventListener("load", loaded);
+    script.addEventListener("error", failed);
     document.head.append(script);
   });
 
@@ -545,7 +556,15 @@ function checkoutLoginReturnUrl() {
 
 function checkoutAccountHref(page) {
   const checkout = checkoutLoginReturnUrl();
-  if (!checkout) return page;
+  if (!checkout) {
+    const query = new URLSearchParams(window.location.search);
+    if (query.get("return") === "cart") return `${page}?return=cart`;
+    const id = query.get("id");
+    if (query.get("return") === "product" && /^[1-9][0-9]{0,18}$/.test(id || "")) {
+      return `${page}?return=product&id=${id}`;
+    }
+    return page;
+  }
   const params = new URLSearchParams(checkout.split("?")[1]);
   params.set("return", "checkout");
   return `${page}?${params}`;
