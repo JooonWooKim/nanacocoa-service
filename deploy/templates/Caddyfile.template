@@ -1,0 +1,12 @@
+{
+	{$ACME_OPTION}
+}
+
+{$APP_DOMAIN} {
+	reverse_proxy app:8080
+}
+
+http://127.0.0.1:8090 {
+	bind 127.0.0.1
+	respond /ready 200
+}

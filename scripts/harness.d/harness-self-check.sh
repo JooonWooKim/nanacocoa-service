@@ -86,7 +86,8 @@ config_fixture=$(mktemp -d "${TMPDIR:-/tmp}/nanacocoa-release-config.XXXXXX")
 	test ! -e Dockerfile
 	rm compose.yaml
 	./scripts/setup-release-config.sh > first.log
-	test "$(wc -l < first.log | tr -d ' ')" -eq 6
+	test "$(wc -l < first.log | tr -d ' ')" -eq 7
+	cmp deploy/templates/Caddyfile.template deploy/Caddyfile
 	./scripts/setup-release-config.sh > second.log
 	test ! -s second.log
 	grep -Fxq 'local fixture' .env
@@ -99,6 +100,10 @@ rmdir "$config_fixture" 2>/dev/null || true
 
 if ! "$PROJECT_DIR/scripts/harness" help >/dev/null 2>&1; then
 	printf 'scripts/harness help 실패\n' >> "$violations"
+fi
+
+if ! python3 -B "$PROJECT_DIR/src/test/python/test_production_deployment.py" >/dev/null 2>&1; then
+	printf '배포·백업·복원 검사 실패. test_production_deployment.py를 확인하세요\n' >> "$violations"
 fi
 
 if ! python3 -B "$PROJECT_DIR/src/test/python/test_release_preflight.py" >/dev/null 2>&1; then

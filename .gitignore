@@ -25,3 +25,5 @@ Dockerfile
 
 # Local unpublished media
 /IMG_2399.HEIC
+
+/deploy/Caddyfile
