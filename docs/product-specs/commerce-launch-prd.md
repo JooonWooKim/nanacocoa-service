@@ -3,7 +3,8 @@
 | 항목 | 내용 |
 | --- | --- |
 | 상태 | 기술 개발·검증 우선 · 판매자 운영 기준 협의는 후순위 대기(실제 출시 전 필수) |
-| 기준일 | 2026-12-07 확인한 원격 `main` `c9124c295353f61bf94d24cd83e5c86a6f9a5e0b` · [PR #121](https://github.com/JooonWooKim/nanacocoa-service/pull/121) 병합 |
+| 마이페이지 점검 | 2026-12-18 [main db26ed9](https://github.com/JooonWooKim/nanacocoa-service/pull/142) 기준 [마이페이지 PRD](../design-docs/PRD.md) 로컬 보완. 긴 비밀번호 저장, 동의값, 폼과 메뉴 수정. Java 315개와 JavaScript 137개 통과. Compose 앱 스모크 미실행. 병합 전이며 배포 시 새 해시 읽기 호환성과 브라우저 복원을 확인한다. |
+| 기준일 | 2026-12-18 확인한 원격 `main` `db26ed90567c6c1a19c33bc310da3049c056d808` · [PR #142](https://github.com/JooonWooKim/nanacocoa-service/pull/142) 병합 |
 | 대상 | 구매 회원, 배송·환불 운영자, 출시 승인 담당자 |
 | 배송 운영 UI 기준 | [이슈 #79](https://github.com/JooonWooKim/nanacocoa-service/issues/79) · [PR #81](https://github.com/JooonWooKim/nanacocoa-service/pull/81)로 `main` 반영 (`e377995`) |
 | FAQ UI 기준 | [이슈 #75](https://github.com/JooonWooKim/nanacocoa-service/issues/75) · [PR #76](https://github.com/JooonWooKim/nanacocoa-service/pull/76)로 `main` 반영 (`bcf77f1`) |
@@ -313,6 +314,10 @@ H2·격리 MySQL 상품 탐색 10개와 Chrome 화면·탐색 회귀가 PASS다.
 - [ ] NC-TEST-001은 feature/30 로컬에서 해소했고 엄격 191개 실패·skip 0개를 확인했다. PR #31로 main 반영 완료이며 배포 대상에서의 최종 품질 검사·남은 아키텍처/보안 기준선 검토를 완료한다.
 - [ ] 임시 MySQL 8.4에서 Flyway와 JPA 검증, 기존 주문 이행, 백업·복원을 확인한다. 테스트는 실제 Toss Payments·S3를 호출하지 않는다.
 - [ ] 운영자가 배송·취소·반품·환불 정책, 고객 안내 문구, 미확정 거래 확인 및 대응 절차를 승인한다.
+
+### 2026-12-18 구매 경로 재검증
+
+`db26ed9` 기반 로컬 변경에서 비회원의 상품·장바구니 가입 복귀, 배송지와 주문서 기본 제출, 결제 SDK 다운로드 지연 후 재시도를 보완했다. [첫 판매 계획](../exec-plans/active/mvp-first-sale-release.md)과 [종단 절차](../runbooks/commerce-e2e.md)에 따라 Chromium 390px·1280px 각각 9개, HTTP 6개, 격리 MySQL 91개, JavaScript 140개를 통과했다. 배송비 3,000원을 포함한 바로 구매 85,000원과 장바구니 86,000원은 주문별 모의 승인 1회였다. 바로 구매는 출고 후 전액 환불했다. 미병합 상태이며 운영 정책 승인, 실재고 및 운영 설정 인수, 실결제·환불, 최종 후보의 품질·복원·롤백과 공개 승인 증거가 남아 있다.
 
 ### 2026-12-07 첫 판매 구매 동선과 배송비
 

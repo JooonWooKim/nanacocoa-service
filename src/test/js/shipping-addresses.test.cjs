@@ -211,3 +211,12 @@ test('obsolete focus rejection cannot clear a freshly loaded account',async()=>{
  h.windowEvents.pagehide[0]();h.session.checkoutAccount='other';delay=false;await h.nodes.refresh.onclick();
  wait.resolve({authenticated:false});await focus;assert.match(h.nodes.list.textContent,/current-only/);
 });
+
+test('배송지와 주문서 기본 제출은 수령인 정보를 URL에 넣지 않는다', () => {
+  for (const [page, marker] of [['shipping-addresses', 'data-address-form'], ['checkout', 'data-checkout-form']]) {
+    const html = fs.readFileSync(`src/main/resources/static/${page}.html`, 'utf8');
+    const form = html.match(new RegExp(`<form[^>]*${marker}[^>]*>`));
+    assert.ok(form);
+    assert.match(form[0], /\bmethod="post"/i);
+  }
+});

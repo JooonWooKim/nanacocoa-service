@@ -129,6 +129,45 @@ class MemberApiIntegrationTest {
     }
 
     @Test
+    void rejectsNumericConsentWithoutUpdatingProfile() throws Exception {
+        MockHttpSession session = createAndLoginMember();
+        for (String invalid : java.util.List.of("0", "\"0\"", "1", "null", "\"y\"")) {
+            mockMvc.perform(put("/api/members/me").session(session).with(csrf(mockMvc))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(profileUpdate("mypage@example.com", "010-3333-4444")
+                                    .replace("\"Y\"", invalid)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("COMMON_01"));
+        }
+        assertThat(memberRepository.findByEmail("mypage@example.com").orElseThrow().getName())
+                .isEqualTo("마이페이지 회원");
+    }
+
+    @Test
+    void passwordBoundariesAndMultibyteSuffixAreEnforced() throws Exception {
+        MockHttpSession session = createAndLoginMember();
+        String current = "current123!";
+        for (int length : new int[]{7, 73, 8, 72}) {
+            String next = "한".repeat(length);
+            var result = mockMvc.perform(put("/api/members/me/password").session(session).with(csrf(mockMvc))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"currentPassword":"%s","newPassword":"%s","newPasswordConfirm":"%s"}
+                            """.formatted(current, next, next)));
+            if (length < 8 || length > 72) {
+                result.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON_01"));
+                continue;
+            }
+            result.andExpect(status().isOk()).andExpect(jsonPath("$.data").doesNotExist());
+            String hash = memberRepository.findByEmail("mypage@example.com").orElseThrow().getPassword();
+            assertThat(hash).hasSizeLessThanOrEqualTo(100).doesNotContain(next);
+            verify(session, next.substring(0, length - 1) + "끝").andExpect(status().isBadRequest());
+            verify(session, next).andExpect(status().isOk());
+            current = next;
+        }
+    }
+
+    @Test
     void changesPasswordAndKeepsCurrentSession() throws Exception {
         MockHttpSession session = createAndLoginMember();
 
@@ -197,19 +236,32 @@ class MemberApiIntegrationTest {
 
     @Test
     void signupStoresRequiredProfileFields() throws Exception {
+        String signup = """
+                {
+                  "email": "new-member@example.com",
+                  "password": "%s",
+                  "name": "신규 회원",
+                  "address": "부산시 해운대구",
+                  "phoneNumber": "010-5555-6666",
+                  "emailReceiveConsent": "Y",
+                  "consents": [
+                    {"documentCode":"TERMS","version":"test-v1","agreed":true},
+                    {"documentCode":"PRIVACY","version":"test-v1","agreed":true},
+                    {"documentCode":"EMAIL_RECEIVE","version":"test-v1","agreed":true}
+                  ]
+                }
+                """;
+        for (int length : new int[]{7, 73}) {
+            mockMvc.perform(post("/api/auth/signup").with(csrf(mockMvc))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(signup.formatted("a".repeat(length))))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("COMMON_01"));
+        }
+        String password = "가".repeat(72);
         mockMvc.perform(post("/api/auth/signup").with(csrf(mockMvc))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "email": "new-member@example.com",
-                                  "password": "signup123!",
-                                  "name": "신규 회원",
-                                  "address": "부산시 해운대구",
-                                  "phoneNumber": "010-5555-6666",
-                                  "emailReceiveConsent": "Y",
-                      "consents": [{"documentCode":"TERMS","version":"test-v1","agreed":true},{"documentCode":"PRIVACY","version":"test-v1","agreed":true},{"documentCode":"EMAIL_RECEIVE","version":"test-v1","agreed":true}]
-                                }
-                                """))
+                        .content(signup.formatted(password)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.message").value("회원가입성공"));
 
@@ -217,7 +269,7 @@ class MemberApiIntegrationTest {
         assertThat(member.getAddress()).isEqualTo("부산시 해운대구");
         assertThat(member.getPhoneNumber()).isEqualTo("010-5555-6666");
         assertThat(member.getEmailReceiveConsent()).isEqualTo(EmailReceiveConsent.Y);
-        assertThat(passwordEncoder.matches("signup123!", member.getPassword())).isTrue();
+        assertThat(passwordEncoder.matches(password, member.getPassword())).isTrue();
     }
 
     @Test
@@ -248,8 +300,8 @@ class MemberApiIntegrationTest {
                 .andExpect(result -> {
                     String html = result.getResponse().getContentAsString();
                     String profileForm = html.substring(html.indexOf("data-profile-form"), html.indexOf("</form>"));
-                    assertThat(profileForm).doesNotContain("currentPassword", "type=\"password\"");
-                    assertThat(html.substring(html.indexOf("data-password-form"))).contains("name=\"currentPassword\"");
+                    assertThat(profileForm).contains("method=\"post\"").doesNotContain("currentPassword", "type=\"password\"");
+                    assertThat(html.substring(html.indexOf("data-password-form"))).contains("method=\"post\"", "name=\"currentPassword\"");
                 })
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("data-mypage-page")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("data-profile-form")))
@@ -312,6 +364,10 @@ class MemberApiIntegrationTest {
                         .header("Access-Control-Request-Method", "POST")
                         .header("Access-Control-Request-Headers", "X-Mypage-Verification,Content-Type"))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/members/me/verification").session(session).with(csrf(mockMvc))
+                        .header("X-Mypage-Verification", "0").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"current123!\"}"))
+                .andExpect(status().isBadRequest());
         verify(session, "").andExpect(status().isBadRequest());
         verify(session, "x".repeat(73)).andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/members/me").session(session)).andExpect(status().isForbidden());

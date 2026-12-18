@@ -45,6 +45,8 @@
 
 ## 진행 상황
 
+- 2026-12-18: `db26ed9` 기반 미커밋 작업 트리에서 비회원 담기 후 가입 경로와 결제 SDK 로드 실패 처리를 보완했다. 주문서·배송지 기본 제출은 POST로 제한했다. 390px와 1280px에서 각각 9개 시나리오를 통과했다. 실결제 및 운영 증거는 포함하지 않는다.
+
 - 2026-12-07: 원격 `main` SHA를 확인했다. 같은 SHA의 원격 Harness check와 MySQL 8.4 quality가 성공했다. 다운로드한 품질 요약은 `BASELINED`다.
 - 2026-12-07: GitHub 저장소의 배포 환경과 배포 기록은 각각 0건이다. 운영 별칭과 내부 승인 기록 위치를 확인 중이다.
 - 2026-12-07: 후보 사본에서 Java 테스트 299개와 격리 MySQL 8.4 테스트 88개를 실패·skip 없이 통과했다. Docker 공개 이미지 조회가 지연돼 첫 리허설 시도를 정리하고 임시 Docker 클라이언트 설정으로 다시 실행했다.
@@ -58,6 +60,9 @@
 
 | 명령 | 상태 | 증거 |
 | --- | --- | --- |
+| `node src/test/js/commerce-signup-browser.cjs` | PASS | 2026-12-18 합성 정책·PG, 72자 한글 가입, 기본 배송지, 같은 주문 결제 재개와 알림 확인 |
+| `python3 src/test/python/commerce_e2e_http.py` | PASS | 2026-12-18 기본 배송비 6개, 승인 거절·확인 중 복구·환불·재입고 |
+| `./scripts/harness mysql-quality` | PASS | 2026-12-18 MySQL 8.4.10 격리 91개, 실패·누락·skip 없음 |
 | `./scripts/harness check` | BASELINED | 기술 후보 사본에서 Java 299개, 이행, 문서, 평가 통과. 구조·보안 예외 유지 |
 | `./scripts/harness mysql-quality` | PASS | 격리 MySQL 8.4에서 이행·주문·재고·결제 88개 통과, 실패·skip 0개 |
 | GitHub Quality `47714610330` | BASELINED | Harness check와 MySQL 8.4 성공, 품질 요약 후보 SHA·시도 일치 |
