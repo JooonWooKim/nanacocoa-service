@@ -9,13 +9,21 @@ import com.nanacocoa.server.support.dto.reqeust.SupportRequests;
 import com.nanacocoa.server.support.dto.response.SupportResponses.Faq;
 import com.nanacocoa.server.support.dto.response.SupportResponses.FaqDraftView;
 import com.nanacocoa.server.support.dto.response.SupportResponses.Receipt;
+import com.nanacocoa.server.support.repository.InquiryAttachmentRepository;
 import com.nanacocoa.server.support.repository.InquiryRepository;
 import com.nanacocoa.server.support.service.FaqCatalog;
 import com.nanacocoa.server.support.service.FaqDraftService;
 import com.nanacocoa.server.support.service.SupportService;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.*;
@@ -23,6 +31,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.*;
 import org.springframework.test.web.servlet.MockMvc;
@@ -58,6 +67,7 @@ class CustomerSupportIntegrationTest {
     @Autowired SupportService service;
     @Autowired FaqDraftService faqDrafts;
     @Autowired InquiryRepository inquiries;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean InquiryAttachmentRepository attachments;
     @Autowired MemberRepository members;
     @Autowired PasswordEncoder passwords;
     @Autowired JdbcTemplate sql;
@@ -388,5 +398,204 @@ class CustomerSupportIntegrationTest {
     private FaqDraftView resetFaqDraft() {
         sql.update("update support_faq_draft set revision = 0, catalog_revision = null, items_json = null where id = 1");
         return faqDrafts.get(user(admin));
+    }
+
+    @Test void jpegOrientationIsAppliedToStoredPixelsBeforeRemovingExif() throws Exception {
+        var session = login(owner);
+        var input = inquiryPart(new SupportRequests.Create("방향 확인", "사진", null));
+        // Quadrants A, B, C, D in reading order. Sample centers to avoid JPEG edge artifacts.
+        String[] expected = {"ABCD", "BADC", "DCBA", "CDAB", "ACBD", "CADB", "DBCA", "BDAC"};
+        for (int orientation = 1; orientation <= 8; orientation++) {
+            byte[] source = orientedJpeg(orientation);
+            var file = new MockMultipartFile("photo", "fixture.jpg", "image/jpeg", source);
+            var result = mvc.perform(multipart(API).file(input).file(file).session(session).with(csrf(mvc))
+                            .header("Idempotency-Key", key()))
+                    .andExpect(status().isCreated()).andReturn();
+            long id = json.readTree(result.getResponse().getContentAsByteArray()).at("/data/id").asLong();
+            byte[] stored = mvc.perform(get(API + "/" + id + "/attachment").session(session))
+                    .andExpect(status().isOk()).andExpect(content().contentType("image/jpeg"))
+                    .andReturn().getResponse().getContentAsByteArray();
+            assertThat(new String(stored, StandardCharsets.ISO_8859_1)).doesNotContain("Exif");
+            var image = ImageIO.read(new ByteArrayInputStream(stored));
+            assertThat(image.getWidth()).isEqualTo(orientation >= 5 ? 32 : 64);
+            assertThat(image.getHeight()).isEqualTo(orientation >= 5 ? 64 : 32);
+            for (int corner = 0; corner < 4; corner++) {
+                int x = image.getWidth() * (1 + 2 * (corner % 2)) / 4;
+                int y = image.getHeight() * (1 + 2 * (corner / 2)) / 4;
+                int shade = expected[orientation - 1].charAt(corner) - 'A';
+                assertThat(image.getRGB(x, y) & 255).as("orientation %s, corner %s", orientation, corner)
+                        .isBetween(shade * 64 + 24, shade * 64 + 40);
+            }
+        }
+    }
+
+    private static byte[] orientedJpeg(int orientation) throws IOException {
+        var image = new BufferedImage(64, 32, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < 32; y++) {
+            for (int x = 0; x < 64; x++) {
+                int gray = 32 + 64 * (x / 32 + 2 * (y / 16));
+                image.setRGB(x, y, gray * 0x010101);
+            }
+        }
+        var output = new ByteArrayOutputStream();
+        ImageIO.write(image, "jpeg", output);
+        byte[] jpeg = output.toByteArray();
+        // Insert APP1 after JFIF. Alternate TIFF byte order and put a different tag first.
+        int offset = 4 + Short.toUnsignedInt(ByteBuffer.wrap(jpeg).getShort(4));
+        boolean little = orientation % 2 == 0;
+        var result = ByteBuffer.allocate(jpeg.length + 48);
+        result.put(jpeg, 0, offset).putShort((short) 0xffe1).putShort((short) 46);
+        result.put("Exif".getBytes(StandardCharsets.US_ASCII)).putShort((short) 0);
+        result.order(little ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN);
+        result.putShort((short) (little ? 0x4949 : 0x4d4d)).putShort((short) 42).putInt(8).putShort((short) 2);
+        result.putShort((short) 0x0100).putShort((short) 4).putInt(1).putInt(64);
+        result.putShort((short) 0x0112).putShort((short) 3).putInt(1).putShort((short) orientation);
+        result.putShort((short) 0).putInt(0);
+        return result.put(jpeg, offset, jpeg.length - offset).array();
+    }
+
+    @Test void attachedPhotoIsPrivateAndSameFileReplaysWithoutExposingBytesInLists() throws Exception {
+        var session = login(owner);
+        var usurper = login(stranger);
+        var operator = login(admin);
+        String requestKey = key();
+        String number = order(owner);
+        var input = new SupportRequests.Create("파손 문의", "사진을 확인해 주세요.", number);
+        byte[] png = image("png", 4, 3, 0x112233);
+        byte[] original = Arrays.copyOf(png, 2 * 1024 * 1024);
+        Arrays.fill(original, png.length, original.length, (byte) 97);
+        var file = new MockMultipartFile("photo", "fixture.png", "image/png", original);
+        var created = mvc.perform(multipart(API).file(inquiryPart(input)).file(file).session(session).with(csrf(mvc))
+                        .header("Idempotency-Key", requestKey)
+                        .header("X-Checkout-Account", members.findById(owner.getId()).orElseThrow().checkoutAccount()))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.hasAttachment").value(true))
+                .andExpect(jsonPath("$.data.orderId").value(number)).andReturn();
+        String id = json.readTree(created.getResponse().getContentAsByteArray()).at("/data/id").asText();
+        assertThat(sql.queryForObject("select status from orders where order_id=?", String.class, number)).isEqualTo("CREATED");
+        mvc.perform(multipart(API).file(inquiryPart(input)).file(file).session(session).with(csrf(mvc))
+                        .header("Idempotency-Key", requestKey))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(Long.valueOf(id)));
+        var changed = new MockMultipartFile("photo", "fixture.png", "image/png", image("png", 4, 3, 0x654321));
+        mvc.perform(multipart(API).file(inquiryPart(input)).file(changed).session(session).with(csrf(mvc))
+                .header("Idempotency-Key", requestKey)).andExpect(status().isConflict());
+        mvc.perform(post(API).session(session).with(csrf(mvc)).header("Idempotency-Key", requestKey)
+                .contentType("application/json").content(json.writeValueAsBytes(input))).andExpect(status().isConflict());
+        mvc.perform(get(API).session(session)).andExpect(jsonPath("$.data.items[0].hasAttachment").doesNotExist());
+
+        String path = "/" + id + "/attachment";
+        byte[] photo = mvc.perform(get(API + path).session(session)).andExpect(status().isOk())
+                .andExpect(content().contentType("image/png")).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andReturn().getResponse().getContentAsByteArray();
+        assertThat(photo).isNotEqualTo(original).hasSizeLessThan(original.length);
+        assertThat(ImageIO.read(new ByteArrayInputStream(photo)).getRGB(0, 0) & 0xFFFFFF).isEqualTo(0x112233);
+        mvc.perform(get(ADMIN + "/" + id).session(operator)).andExpect(jsonPath("$.data.hasAttachment").value(true));
+        mvc.perform(get(ADMIN + path).session(operator)).andExpect(content().bytes(photo));
+        var reply = new SupportRequests.Reply("확인했습니다");
+        assertThat(service.reply(id, reply, null, user(admin)).hasAttachment()).isTrue();
+        assertThat(service.askFollowUp(id, reply, key(), null, user(owner)).inquiry().hasAttachment()).isTrue();
+        assertThat(service.replyToFollowUp(id, reply, key(), null, user(admin)).inquiry().hasAttachment()).isTrue();
+        mvc.perform(get(API + path).session(session)).andExpect(content().bytes(photo));
+        mvc.perform(get(ADMIN + path).session(session)).andExpect(status().isForbidden());
+        mvc.perform(get(API + path)).andExpect(status().isUnauthorized());
+        String plain = service.create(new SupportRequests.Create("일반 문의", "본문", null), key(), null, user(owner))
+                .inquiry().id().toString();
+        byte[] hidden = mvc.perform(get(API + path).session(usurper)).andExpect(status().isNotFound())
+                .andReturn().getResponse().getContentAsByteArray();
+        mvc.perform(get(API + "/9223372036854775807/attachment").session(session))
+                .andExpect(status().isNotFound()).andExpect(content().bytes(hidden));
+        mvc.perform(get(API + "/" + plain + "/attachment").session(session))
+                .andExpect(status().isNotFound()).andExpect(content().bytes(hidden));
+    }
+
+    @Test void invalidAndOversizedPhotosNeverCreateInquiryAndMultipartRequiresCsrf() throws Exception {
+        var input = inquiryPart(new SupportRequests.Create("합성 문의", "본문", null));
+        var session = login(owner);
+        long count = inquiries.count();
+        var valid = new MockMultipartFile("photo", "fixture.jpg", "image/jpeg", image("jpeg", 8, 5, 0x1155AA));
+        mvc.perform(multipart(API).file(input).file(valid).session(session).header("Idempotency-Key", key()))
+                .andExpect(status().isForbidden());
+        mvc.perform(multipart(API).file(input).file(valid).file(valid).session(session).with(csrf(mvc))
+                        .header("Idempotency-Key", key())).andExpect(status().isBadRequest());
+        mvc.perform(multipart(API).file(input).session(session).with(csrf(mvc)).header("Idempotency-Key", key()))
+                .andExpect(status().isBadRequest());
+        for (byte[] invalid : List.of(new byte[0], "fake jpeg".getBytes(StandardCharsets.UTF_8),
+                image("gif", 2, 2, 0x111111), image("png", 4097, 1, 0x123456))) {
+            var part = new MockMultipartFile("photo", "fixture.jpg", "image/jpeg", invalid);
+            mvc.perform(multipart(API).file(input).file(part).session(session).with(csrf(mvc))
+                            .header("Idempotency-Key", key())).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("SUPPORT_09"));
+        }
+        for (String type : List.of("image/png", "image/gif", "application/octet-stream")) {
+            var fake = new MockMultipartFile("photo", "fake.png", type, valid.getBytes());
+            mvc.perform(multipart(API).file(input).file(fake).session(session).with(csrf(mvc))
+                    .header("Idempotency-Key", key())).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("SUPPORT_09"));
+        }
+        var extra = new MockMultipartFile("extra", "extra.jpg", "image/jpeg", valid.getBytes());
+        mvc.perform(multipart(API).file(input).file(valid).file(extra).session(session).with(csrf(mvc))
+                .header("Idempotency-Key", key())).andExpect(status().isBadRequest());
+        var large = new MockMultipartFile("photo", "fixture.jpg", "image/jpeg", new byte[2 * 1024 * 1024 + 1]);
+        mvc.perform(multipart(API).file(input).file(large).session(session).with(csrf(mvc))
+                        .header("Idempotency-Key", key())).andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.code").value("SUPPORT_10"));
+        assertThat(inquiries.count()).isEqualTo(count);
+    }
+
+    @Test void failedAttachmentInsertRollsBackInquiry() throws Exception {
+        String requestKey = key();
+        long before = attachments.count();
+        var file = new MockMultipartFile("photo", "fixture.png", "image/png", image("png", 4, 3, 0x112233));
+        org.mockito.Mockito.doThrow(new org.springframework.dao.DataAccessResourceFailureException("fixture"))
+                .when(attachments).save(org.mockito.ArgumentMatchers.any());
+        assertThatThrownBy(() -> service.createWithAttachment(new SupportRequests.Create("제목", "본문", null),
+                List.of(file), requestKey, null, user(owner)))
+                .isInstanceOf(org.springframework.dao.DataAccessResourceFailureException.class);
+        assertThat(inquiries.findByMemberIdAndRequestKey(owner.getId(), requestKey)).isEmpty();
+        assertThat(attachments.count()).isEqualTo(before);
+    }
+
+    @Test void photoAndInquiryRollBackTogetherAndConcurrentRetriesKeepOneAttachment() throws Exception {
+        String requestKey = key();
+        var input = new SupportRequests.Create("합성 문의", "본문", null);
+        var file = new MockMultipartFile("photo", "fixture.jpg", "image/jpeg", image("jpeg", 8, 5, 0x1155AA));
+        Long rolledBackId = transactions.execute(tx -> {
+            var result = service.createWithAttachment(input, List.of(file), requestKey, null, user(owner));
+            attachments.flush();
+            assertThat(attachments.existsById(result.inquiry().id())).isTrue();
+            tx.setRollbackOnly();
+            return result.inquiry().id();
+        });
+        assertThat(attachments.existsById(rolledBackId)).isFalse();
+        assertThat(inquiries.findByMemberIdAndRequestKey(owner.getId(), requestKey)).isEmpty();
+
+        var workers = Executors.newFixedThreadPool(2);
+        try {
+            Callable<Receipt> submit = () -> service.createWithAttachment(input, List.of(file), requestKey, null, user(owner));
+            var results = workers.invokeAll(List.of(submit, submit), 15, TimeUnit.SECONDS);
+            var first = results.get(0).get();
+            var second = results.get(1).get();
+            assertThat(List.of(first.replayed(), second.replayed())).containsExactlyInAnyOrder(false, true);
+            assertThat(first.inquiry().id()).isEqualTo(second.inquiry().id());
+            assertThat(sql.queryForObject("select count(*) from support_inquiry_attachments where inquiry_id=?",
+                    Long.class, first.inquiry().id())).isEqualTo(1);
+            var photo = service.ownAttachment(first.inquiry().id().toString(), user(owner));
+            assertThat(photo.mediaType()).isEqualTo("image/jpeg");
+            assertThat(ImageIO.read(new ByteArrayInputStream(photo.content())).getWidth()).isEqualTo(8);
+        } finally {
+            workers.shutdownNow();
+        }
+    }
+
+    private MockMultipartFile inquiryPart(SupportRequests.Create input) throws IOException {
+        return new MockMultipartFile("inquiry", "", "application/json", json.writeValueAsBytes(input));
+    }
+
+    private static byte[] image(String format, int width, int height, int rgb) throws IOException {
+        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        image.setRGB(0, 0, rgb);
+        var output = new ByteArrayOutputStream();
+        assertThat(ImageIO.write(image, format, output)).isTrue();
+        return output.toByteArray();
     }
 }

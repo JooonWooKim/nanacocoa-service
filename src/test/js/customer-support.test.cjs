@@ -9,7 +9,15 @@ class Element {
   events = {};
   children = [];
   elements = {};
-  value = "";
+  files = [];
+  set value(value) {
+    this.current = value;
+    if (!value) this.files = [];
+  }
+  get value() { return this.current || ""; }
+  setAttribute(name, value) { this[name] = value; }
+  removeAttribute(name) { delete this[name]; }
+  focus() { this.focused = true; }
   hidden = false;
   addEventListener(type, handler) { this.events[type] = handler; }
   replaceChildren(...children) { this.children = children; }
@@ -23,7 +31,7 @@ function harness(handler, search = "", session = () => ({authenticated: true, ch
     return nodes.get(key);
   }
   const form = node("[data-support-create]");
-  form.elements = {title: new Element(), body: new Element(), orderId: new Element()};
+  form.elements = {title: new Element(), body: new Element(), orderId: new Element(), photo: new Element()};
   form.querySelector = node;
   const forms = ["create", "follow-up", "reply", "follow-up-reply"];
   for (const name of forms.slice(1)) {
@@ -37,8 +45,14 @@ function harness(handler, search = "", session = () => ({authenticated: true, ch
     querySelector: selector => absent.some(name => selector === `[data-support-${name}]`) ? null : node(selector)};
   const events = {};
   const calls = [];
+  const revoked = [];
   let keys = 0;
   vm.runInNewContext(source, {
+    FormData, Blob, URL: {createObjectURL: () => "blob:fixture", revokeObjectURL: url => revoked.push(url)},
+    fetch: async (url, options) => {
+      calls.push({url, options});
+      return handler(url, options);
+    },
     AbortController, URLSearchParams, Option: class { constructor(text, value) { this.text = text; this.value = value; } },
     document: {querySelector: selector => selector === "[data-support-inquiries]" ? root : null,
       createElement: () => new Element()},
@@ -54,7 +68,7 @@ function harness(handler, search = "", session = () => ({authenticated: true, ch
     },
     readJson: async response => response,
   });
-  return {form, events, calls, node, submit: () => form.events.submit({preventDefault() {}})};
+  return {form, events, calls, node, revoked, submit: () => form.events.submit({preventDefault() {}})};
 }
 
 test("응답 유실 뒤 같은 입력은 기존 키를 재사용하고 수정한 입력에는 새 키를 쓴다", async () => {
@@ -184,4 +198,82 @@ test("추가 질문 응답이 오는 동안 계정이 바뀌면 입력과 이전
   assert.equal(form.elements.body.value, "");
   assert.equal(h.node("[data-support-detail]").children.length, 0);
   assert.equal(h.node("[data-support-private]").hidden, true);
+});
+
+test("잘못된 사진은 전송하지 않고 제목과 본문을 유지하며 제거 후 JSON으로 접수한다", async () => {
+  const h = harness(() => ({ok: true, data: {id: 1, status: "PENDING"}}));
+  await tick();
+  const {title, body, photo} = h.form.elements;
+  title.value = "파손";
+  body.value = "도착 상태";
+  for (const file of [{size: 2097153, type: "image/jpeg"}, {size: 4, type: "image/gif"}]) {
+    photo.files = [file];
+    photo.events.change();
+    h.submit();
+    await tick();
+    assert.ok(h.node("[data-support-photo-feedback]").textContent);
+    assert.equal(h.node("[data-support-photo-preview]").hidden, true);
+    assert.equal(h.calls.some(c => c.options.method === "POST"), false);
+    assert.equal(title.value, "파손");
+    assert.equal(body.value, "도착 상태");
+  }
+  h.node("[data-support-photo-remove]").events.click();
+  h.submit();
+  await tick();
+  const write = h.calls.find(c => c.options.method === "POST");
+  assert.deepEqual(JSON.parse(write.options.body), {title: "파손", body: "도착 상태", orderId: null});
+});
+
+test("사진 미리보기와 실패 후 같은 제출 키 재시도, 변경 시 새 키와 URL 해제", async () => {
+  const h = harness(() => ({ok: false, status: 500, error: "저장 실패"}));
+  await tick();
+  const {title, body, photo} = h.form.elements;
+  title.value = "배송";
+  body.value = "사진 확인";
+  const preview = h.node("[data-support-photo-preview]");
+  for (const step of [1, 2, 3]) {
+    if (step !== 2) {
+      photo.files = [new Blob([String(step)], {type: "image/png"})];
+      photo.events.change();
+    }
+    assert.equal(preview.src, "blob:fixture");
+    h.submit();
+    await tick();
+    assert.equal(title.value, "배송");
+    assert.equal(body.value, "사진 확인");
+    assert.equal(photo.disabled, false);
+    assert.equal(h.node("[data-support-status]").textContent, "저장 실패");
+  }
+  const writes = h.calls.filter(c => c.options.method === "POST");
+  assert.deepEqual(writes.map(c => c.options.headers["Idempotency-Key"]), ["key-1", "key-1", "key-2"]);
+  const payload = writes[0].options.body;
+  assert.equal(payload.get("photo").type, "image/png");
+  assert.equal(JSON.parse(await payload.get("inquiry").text()).title, "배송");
+  h.node("[data-support-photo-remove]").events.click();
+  assert.equal(preview.hidden, true);
+  assert.equal(h.revoked.length, 2);
+});
+
+test("회원과 운영자는 상세에서만 사진을 열고 화면 이탈 시 URL을 해제한다", async () => {
+  for (const admin of [false, true]) {
+    const h = harness(url => url.endsWith("/attachment")
+      ? {ok: true, blob: async () => new Blob(["data"], {type: "image/jpeg"})}
+      : {ok: true, data: {id: 42, title: "문의", status: "PENDING", hasAttachment: true}},
+      admin ? "" : "?inquiryId=42", () => ({authenticated: true, checkoutAccount: "fixture", admin}), admin);
+    await tick();
+    if (admin) await h.node("[data-support-list]").children[0].children[0].events.click();
+    const [button, image] = h.node("[data-support-detail]").children[3].children;
+    assert.equal(image.hidden, true);
+    await button.events.click();
+    const call = h.calls.find(c => c.url.endsWith("/attachment"));
+    assert.equal(call.url, (admin ? "/api/admin" : "/api") + "/support/inquiries/42/attachment");
+    assert.equal(call.options.cache, "no-store");
+    assert.equal(image.hidden, false);
+    await button.events.click();
+    assert.equal(image.hidden, true);
+    await button.events.click();
+    h.events.pagehide();
+    assert.equal(h.revoked.length, 2);
+    assert.equal(h.node("[data-support-detail]").children.length, 0);
+  }
 });

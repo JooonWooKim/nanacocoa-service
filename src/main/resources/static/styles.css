@@ -2588,6 +2588,17 @@ textarea.product-register-input {
   display: none;
 }
 
+.support-attachment-image {
+  display: block;
+  max-width: min(100%, 32rem);
+  max-height: 24rem;
+  object-fit: contain;
+  margin: 12px 0;
+  border-radius: 12px;
+}
+.support-attachment-image[hidden], [data-support-photo-remove][hidden] { display: none; }
+[data-support-photo-feedback]:not(:empty) { color: #8a3525; }
+
 .support-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

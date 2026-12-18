@@ -1,6 +1,7 @@
 package com.nanacocoa.server.common.exception;
 
 import com.nanacocoa.server.common.observability.IncidentTrace;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import static com.nanacocoa.server.common.exception.ErrorCode.ALREADY_EXIST_EMAIL;
 import static com.nanacocoa.server.common.exception.ErrorCode.INVALID_REQUEST;
 import static com.nanacocoa.server.common.exception.ErrorCode.PRODUCT_IMAGE_TOO_LARGE;
+import static com.nanacocoa.server.common.exception.ErrorCode.SUPPORT_IMAGE_TOO_LARGE;
 
 /**
  *  예외가 발생할 시 해당 예외에 대한 HTTP 상태 코드와 메시지를 생성하여 ResponseEntity 객체로 반환합니다.
@@ -77,11 +79,13 @@ public class GlobalExceptionHandler {
 	}
 
 	@ExceptionHandler(MaxUploadSizeExceededException.class)
-	public ResponseEntity<ErrorMessage> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException e) {
+	public ResponseEntity<ErrorMessage> handleMaxUploadSizeExceeded(HttpServletRequest request) {
+		ErrorCode code = request.getRequestURI().equals(request.getContextPath() + "/api/support/inquiries")
+				? SUPPORT_IMAGE_TOO_LARGE : PRODUCT_IMAGE_TOO_LARGE;
 		ErrorMessage errorMessage = new ErrorMessage(
-				PRODUCT_IMAGE_TOO_LARGE.getCode(),
-				PRODUCT_IMAGE_TOO_LARGE.getError()
+				code.getCode(),
+				code.getError()
 		);
-		return ResponseEntity.status(PRODUCT_IMAGE_TOO_LARGE.getHttpStatus()).body(errorMessage);
+		return ResponseEntity.status(code.getHttpStatus()).body(errorMessage);
 	}
 }
