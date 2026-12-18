@@ -2,17 +2,34 @@
 
 상태: 공통 설정과 GitHub 품질 workflow 로컬 구현 · 원격 실행 확인 대기
 
-제공자 중립 CI 진입점은 다음과 같습니다.
+저장소 루트에서 Quality의 네 잡을 각각 재현할 수 있습니다.
 
 ```sh
 ./scripts/setup-release-config.sh
 ./scripts/harness check
+./scripts/harness mysql-quality
+./scripts/harness test-js
+./scripts/harness test-python
 ```
 
-아키텍처, 보안, 마이그레이션, 문서, 하네스 자체 검사, 엔트로피 진단,
+`check`는 아키텍처, 보안, 마이그레이션, 문서, 하네스 자체 검사, 엔트로피 진단,
 기준선 래칫 테스트, 위험 평가, 선택적 읽기 전용 smoke 검사,
 `git diff --check`를 실행합니다. 로그와 기계 판독 상태는 `build/harness`에
 저장합니다.
+
+## JavaScript와 Python 단위 테스트
+
+`main` 대상 PR과 `main` push에서 다음 잡이 Harness check 및 MySQL 8.4 quality와 병렬로 실행됩니다.
+각 잡은 Ubuntu 24.04에서 10분 제한으로 실행하며 테스트 명령의 실패가 그대로 잡 실패가 됩니다.
+
+| 잡 이름 | 런타임 | 실행 명령 |
+| --- | --- | --- |
+| JavaScript 단위 테스트 | Node.js 24.22.3 | `node --test src/test/js/*.test.cjs` |
+| Python 단위 테스트 | Python 3.12.14 | `python3 -B -m unittest discover -s src/test/python` |
+
+액션은 커밋 SHA로 고정하고 checkout 자격 증명을 유지하지 않습니다. 별도 패키지 설치나 운영 설정은 필요하지 않습니다. 일부 Python 테스트는 HEAD를 조회하므로 Git checkout이 필요하며 기본 깊이 1로 충분합니다.
+두 모음은 `check`에 묶지 않습니다. Node.js 없는 환경에서 하네스를 계속 실행할 수 있고 각 모음의 실패를 독립적으로 확인할 수 있습니다.
+하네스 자체 검사는 일부 Python 테스트와 workflow 설정을 확인합니다. 전체 Python 모음은 별도 잡에서 확인하세요.
 
 ## 호스팅 실행기 요구사항
 
@@ -83,7 +100,7 @@ PASS의 `check` 객체를 같은 SHA의 사전점검 입력 `checks` 배열에 �
 ./scripts/harness release-preflight --input preflight.json
 ```
 
-두 작업이 같은 실행 시도에 있어야 합니다. 일부 작업만 재실행한 시도에서 작업이 빠졌다면
+네 잡이 같은 실행 시도에서 모두 성공해야 합니다. 두 잡만 있던 과거 실행이나 새 잡을 건너뛴 실행은 BLOCKED입니다. 일부 작업만 재실행한 시도에서 작업이 빠졌다면
 전체 작업을 다시 실행한 뒤 결과를 확인합니다. `release-quality-<시도>` 요약은 30일간 보관합니다.
 기준선 승인과 운영 증거는 담당자가 추가합니다. [증거 수집 PRD](../product-specs/release-evidence-prd.md)
 

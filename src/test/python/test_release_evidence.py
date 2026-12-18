@@ -136,7 +136,7 @@ class ReleaseEvidenceTest(unittest.TestCase):
                 self.assertEqual((code, out, endpoints), (1, "", [RUN]))
                 self.assertIn("QUALITY_RUN_MISMATCH", err)
 
-    def test_jobs_must_be_from_the_selected_attempt_and_both_present(self):
+    def test_jobs_must_be_from_the_selected_attempt_and_all_present(self):
         self.responses[JOBS] = encode(job_response(run_attempt=1))
         code, out, err, _ = self.invoke()
         self.assertEqual((code, out), (1, ""))
@@ -146,6 +146,22 @@ class ReleaseEvidenceTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["checks"][0]["status"], "BLOCKED")
         self.assertEqual(endpoints, [RUN, JOBS])
+
+    def test_unit_jobs_cannot_be_missing_or_skipped(self):
+        for name in ("JavaScript 단위 테스트", "Python 단위 테스트"):
+            for conclusion, expected in ((None, "BLOCKED"), ("skipped", "BLOCKED"), ("failure", "FAIL")):
+                with self.subTest(name=name, conclusion=conclusion):
+                    jobs = job_response()["jobs"]
+                    job = next(item for item in jobs if item["name"] == name)
+                    if conclusion is None:
+                        jobs.remove(job)
+                    else:
+                        job["conclusion"] = conclusion
+                    self.responses[JOBS] = encode({"total_count": len(jobs), "jobs": jobs})
+                    code, out, _, endpoints = self.invoke()
+                    self.assertEqual(code, 0)
+                    self.assertEqual(json.loads(out)["checks"][0]["status"], expected)
+                    self.assertEqual(endpoints, [RUN, JOBS])
 
     def test_modified_archive_is_rejected_without_echoing_content(self):
         self.responses[ZIP] = archive(candidateCommit="b" * 40)
