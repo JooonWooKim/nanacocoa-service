@@ -87,7 +87,7 @@ class ProductDiscoveryIntegrationTest {
         return (MockHttpSession) session;
     }
 
-    private UserDetailsImpl principal() { return new UserDetailsImpl(admin, admin.getEmail()); }
+    private UserDetailsImpl principal() { return new UserDetailsImpl(admin.getId(), admin.getEmail(), admin.getAuthenticationGeneration()); }
 
     private Long createCategory(String name) {
         return discovery.create(new CategoryRequests.Create(name + " " + fixture), principal()).id();

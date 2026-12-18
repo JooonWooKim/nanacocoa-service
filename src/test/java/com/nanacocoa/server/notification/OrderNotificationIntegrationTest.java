@@ -289,8 +289,8 @@ class OrderNotificationIntegrationTest {
     @Test void followUpAlertKeepsOriginalReadStateAndSurvivesRetryAndConcurrentScans() throws Exception {
         var owner = member(false);
         var operator = member(true);
-        var ownerUser = new UserDetailsImpl(owner, owner.getEmail());
-        var operatorUser = new UserDetailsImpl(operator, operator.getEmail());
+        var ownerUser = new UserDetailsImpl(owner.getId(), owner.getEmail(), owner.getAuthenticationGeneration());
+        var operatorUser = new UserDetailsImpl(operator.getId(), operator.getEmail(), operator.getAuthenticationGeneration());
         var noticeType = OrderNotification.Type.SUPPORT_FOLLOW_UP;
         Long inquiry = support.create(new SupportRequests.Create("합성 제목", "합성 문의", null),
                 UUID.randomUUID().toString(), null, ownerUser).inquiry().id();

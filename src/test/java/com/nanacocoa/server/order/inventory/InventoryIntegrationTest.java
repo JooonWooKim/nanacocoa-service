@@ -107,7 +107,7 @@ class InventoryIntegrationTest {
         Member member = Member.builder().email(UUID.randomUUID()+"@example.test").name("테스트").password("encoded").build();
         member.setAdmin(administrator);
         member = members.saveAndFlush(member);
-        return new UserDetailsImpl(member, member.getEmail());
+        return new UserDetailsImpl(member.getId(), member.getEmail(), member.getAuthenticationGeneration());
     }
     Products product(long quantity) {
         Products product = Products.builder().name("stock-"+UUID.randomUUID()).price(41000L)
@@ -1269,7 +1269,7 @@ class InventoryIntegrationTest {
     void paymentApprovalResumesWithNewSessionAndCallsProviderOnce() throws Exception {
         var member = members.saveAndFlush(Member.builder().email("checkout-session@example.test")
                 .name("결제 테스트").password(passwordEncoder.encode("fixture-password")).build());
-        buyer = new UserDetailsImpl(member, member.getEmail());
+        buyer = new UserDetailsImpl(member.getId(), member.getEmail(), member.getAuthenticationGeneration());
         var product = product(1);
         var order = order(product, 1);
         var request = new ConfirmPaymentRequest("fixture-payment", order.getOrderId(), order.getTotalAmount());

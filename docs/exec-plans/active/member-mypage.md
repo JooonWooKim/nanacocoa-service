@@ -50,7 +50,7 @@
 
 | 명령 | 상태 | 증거 |
 | --- | --- | --- |
-| `./scripts/harness architecture` | PASS | 기존 NC-ARCH-001 예외만 BASELINED |
+| `./scripts/harness architecture` | PASS | 당시 NC-ARCH-001 예외만 BASELINED. 이후 [세션 사용자 정보 분리](../completed/common-identity.md)로 해소 |
 | 회원 Service/API·마이그레이션 집중 테스트 | PASS | 신규·관련 테스트 17개 통과 |
 | `./scripts/harness test` | BASELINED | 83개 중 신규 실패 없음, 기존 인증·상태 5개 실패 |
 | `./scripts/harness test-baseline` | BASELINED | 83개, skip 0개, 정확한 fingerprint 실패 5개 |

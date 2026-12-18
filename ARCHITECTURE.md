@@ -34,7 +34,7 @@ API를 제공합니다. MySQL은 영구 데이터의 기준 저장소이고, Red
 | `policy` | 승인 정책 게시·원문 보존·가입 동의 | `PolicyController` / `PolicyService` | 파일 스냅샷·동의 Repository |
 | `support` | 공개 FAQ, 운영자 FAQ 초안, 회원 문의·비공개 사진·선택 주문, 운영자 답변과 추가 대화 | `SupportController` / `SupportOperationsController` → `SupportService`, `FaqDraftController` → `FaqDraftService` | 검토형 FAQ 파일·`InquiryRepository`·`InquiryAttachmentRepository`·`FaqDraftRepository` |
 | `notification` | 결제·출고·환불·문의 답변·재입고 알림, 회원 읽음, 운영자 재시도 | `NotificationController` → `NotificationService`, `NotificationWorker` → `NotificationPublisher` | `OrderNotificationRepository` |
-| `common` | 응답, 예외, 보안, 세션, 사용자 상세, 요청 추적 | 공통 프레임워크 어댑터 | 회원 조회는 기록된 예외 |
+| `common` | 응답, 예외, 보안, 세션, 사용자 상세, 요청 추적 | 공통 프레임워크 어댑터 | 비즈니스 도메인 import 없음 |
 
 생성된 패키지 목록은
 [docs/generated/repository-map.md](docs/generated/repository-map.md)에 있습니다.
@@ -60,9 +60,12 @@ controller -> service/facade -> repository -> entity/database
 - 응답 DTO는 Entity에서 매핑할 수 있지만 Controller가 Entity를 직접
   반환하지 않습니다.
 
-`common.userdetails`는 현재 `member` Entity·Repository 타입에 의존합니다.
-이 역방향 의존성은 이상적 구조로 숨기지 않고 기준선과 기계적 래칫으로
-고정했으며 NC-ARCH-001로 추적합니다.
+`common.session.SessionLoginService`는 Spring Security의 `UserDetailsService`를 주입받습니다.
+`member.service.UserDetailsServiceImpl`이 회원을 조회해 로그인 시점의 회원 ID, 이메일,
+인증 세대만 담은 `common.userdetails.UserDetailsImpl`을 생성합니다. 관리자 권한은
+필요한 서비스에서 현재 회원을 조회해 확인합니다.
+NC-ARCH-001 해소 후 `harness/baselines/architecture-exceptions.txt`는 비어 있으며
+새 도메인 import가 생기면 아키텍처 검사가 실패합니다.
 
 복구의 세션 무효화는 common의 `SessionGenerationVerifier` 포트를 member Service가
 구현한다. common에 새 도메인 import를 추가하지 않는다. 로그인은 회원 잠금에서

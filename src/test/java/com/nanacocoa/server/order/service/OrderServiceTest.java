@@ -69,7 +69,7 @@ class OrderServiceTest {
 				.name("구매자")
 				.password("encoded")
 				.build();
-		userDetails = new UserDetailsImpl(member, member.getEmail());
+		userDetails = new UserDetailsImpl(member.getId(), member.getEmail(), member.getAuthenticationGeneration());
 	}
 
 	@Test

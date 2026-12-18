@@ -59,7 +59,7 @@ class CartIntegrationTest {
     @MockitoBean TossPaymentsClient pg;
     UserDetailsImpl buyer;
     @BeforeEach void setup(){buyer=identity();}
-    UserDetailsImpl identity(){var m=members.saveAndFlush(Member.builder().email(UUID.randomUUID()+"@example.test").name("가상 회원").password("encoded").build());return new UserDetailsImpl(m,m.getEmail());}
+    UserDetailsImpl identity(){var m=members.saveAndFlush(Member.builder().email(UUID.randomUUID()+"@example.test").name("가상 회원").password("encoded").build());return new UserDetailsImpl(m.getId(), m.getEmail(), m.getAuthenticationGeneration());}
     Products product(){var p=Products.builder().name("cart-"+UUID.randomUUID()).price(41000L).summary("요약").detailTitle("상세").description("설명").build();p.updateInventory(20,SaleStatus.ON_SALE,0);return products.saveAndFlush(p);}
     String key(){return UUID.randomUUID().toString();}
     CartResponse.Item add(Products p,int q){return cart.add(new Add(p.getId(),q),key(),buyer).items().stream().filter(i->i.productId().equals(p.getId())).findFirst().orElseThrow();}
@@ -73,7 +73,10 @@ class CartIntegrationTest {
 
     @Test void cartPersistsAndAddReplayDoesNotResurrectDeletedItem(){
         var p=product();String k=key();cart.add(new Add(p.getId(),2),k,buyer);var row=cart.add(new Add(p.getId(),2),k,buyer).items().get(0);
-        assertThat(row.quantity()).isEqualTo(2);assertThat(cart.get(new UserDetailsImpl(members.findByEmail(buyer.getUsername()).orElseThrow(),buyer.getUsername())).totalQuantity()).isEqualTo(2);
+        assertThat(row.quantity()).isEqualTo(2);
+        var member = members.findByEmail(buyer.getUsername()).orElseThrow();
+        var relogin = new UserDetailsImpl(member.getId(), buyer.getUsername(), member.getAuthenticationGeneration());
+        assertThat(cart.get(relogin).totalQuantity()).isEqualTo(2);
         cart.delete(row.itemId(),row.version(),buyer);assertThat(cart.add(new Add(p.getId(),2),k,buyer).items()).isEmpty();
         assertThatThrownBy(()->cart.add(new Add(p.getId(),3),k,buyer)).isInstanceOf(NanacocoaException.class);
         assertThat(products.findById(p.getId()).orElseThrow().getReservedQuantity()).isZero();

@@ -51,7 +51,8 @@
 PR 설명 자동화는 별도 workflow에서 실행합니다. NC-CI-001의 원격 실행 확인과
 브랜치 보호 설정은 별도입니다.
 
-NC-TEST-001은 feature/30에서 해소해 제품 실패 기준선이 비어 있습니다. NC-ARCH-001과 검토된 보안 위험이 변경되지 않으면 `check`는
+NC-TEST-001은 feature/30에서 해소해 제품 실패 기준선이 비어 있습니다. NC-ARCH-001 해소 후 `architecture`는 예외 없이 PASS입니다.
+기존 보안 예외 NC-DATA-001이 유지되면 전체 `check`는
 BASELINED를 표시하면서 종료 코드 0을 반환할 수 있습니다. 기준선 증가나
 조용한 해소는 실패하며 리뷰가 필요합니다. 엄격한 release gate는 빈 기준선과
 `./scripts/harness test` 통과를 추가로 요구해야 합니다.
