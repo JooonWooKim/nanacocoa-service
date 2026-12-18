@@ -655,7 +655,7 @@ function initLoginPage() {
 
     const formData = new FormData(form);
     const payload = {
-      email: String(formData.get("email") || ""),
+      email: String(formData.get("email") || "").trim(),
       password: String(formData.get("password") || ""),
     };
 
@@ -670,7 +670,9 @@ function initLoginPage() {
       const data = await readJson(response);
 
       if (!response.ok) {
-        throw new Error(data.message || "이메일 또는 비밀번호를 확인해 주세요.");
+        if (data.code === "AUTH_06") throw new Error("로그인 시도가 많습니다. 잠시 후 다시 시도해주세요.");
+        if (data.code === "AUTH_07") throw new Error("이메일 또는 비밀번호가 올바르지 않습니다.");
+        throw new Error("로그인할 수 없습니다. 잠시 후 다시 시도해 주세요.");
       }
 
       const paymentReturnUrl = takePaymentCallbackLoginReturnUrl();

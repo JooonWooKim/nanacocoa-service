@@ -61,7 +61,7 @@ def main():
     assert a.call("/api/cart")[0] == b.call("/api/cart")[0] == 401
     assert a.call("/api/auth/session")[1]["authenticated"] is False
     print("PASS HTTP-RECOVERY-03: two independent previous sessions rejected")
-    assert a.call("/api/auth/login", account)[0] == 400
+    assert a.call("/api/auth/login", account)[0] == 401
     account["password"] = "AfterRecovery123!"
     assert a.call("/api/auth/login", account)[0] == 200
     assert a.call("/api/cart")[0] == 200
