@@ -6,7 +6,6 @@ import com.nanacocoa.server.recovery.config.RecoveryProperties;
 import com.nanacocoa.server.recovery.dto.reqeust.RecoveryRequests;
 import com.nanacocoa.server.recovery.entity.RecoveryToken;
 import com.nanacocoa.server.recovery.repository.RecoveryTokenRepository;
-import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.*;
 import java.util.Base64;
@@ -45,7 +44,7 @@ public class RecoveryTokenService {
     public void reset(RecoveryRequests.Reset request) {
         if (request.token() == null || !request.token().matches("[A-Za-z0-9_-]{43}")) throw new NanacocoaException(RECOVERY_INVALID);
         if (request.newPassword() == null || request.newPassword().isBlank() || request.newPassword().length() < 8
-                || request.newPassword().getBytes(StandardCharsets.UTF_8).length > 72
+                || request.newPassword().length() > 72
                 || !request.newPassword().equals(request.passwordConfirmation())) throw new NanacocoaException(INVALID_REQUEST);
         // 토큰 조회는 식별만 한다. 모든 변경은 회원 잠금 후 최신 토큰 상태를 다시 조회한다.
         var memberId = tokens.findMemberIdByHash(RecoveryAdmissionService.hash(request.token()))

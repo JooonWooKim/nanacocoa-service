@@ -46,19 +46,23 @@ class ProfileVerificationSessionTest {
 
     @Test
     void retryWindowBlocksPasswordChecksAndAllowsRetryAfterFiveMinutes() {
-        Runnable wrong = () -> { throw new NanacocoaException(NOT_VALID_PASSWORD); };
+        var member = com.nanacocoa.server.member.entity.Member.builder().password("hash").build();
+        var encoder = mock(org.springframework.security.crypto.password.PasswordEncoder.class);
+        when(encoder.matches("correct", "hash")).thenReturn(true);
+        Runnable wrong = () -> member.verifyProfilePassword(encoder, "wrong", clock.instant());
+        Runnable correct = () -> member.verifyProfilePassword(encoder, "correct", clock.instant());
         for (int attempt = 0; attempt < 5; attempt++) {
             assertThatThrownBy(() -> verification.verify("member", "hash", wrong))
-                    .isInstanceOf(NanacocoaException.class);
+                    .isInstanceOfSatisfying(NanacocoaException.class,
+                            error -> assertThat(error.getErrorCode()).isEqualTo(NOT_VALID_PASSWORD));
         }
-        Runnable passwordCheck = mock(Runnable.class);
-        assertThatThrownBy(() -> verification.verify("member", "hash", passwordCheck))
+        when(clock.instant()).thenReturn(start.plusSeconds(299));
+        assertThatThrownBy(() -> verification.verify("member", "hash", correct))
                 .isInstanceOfSatisfying(NanacocoaException.class,
                         error -> assertThat(error.getErrorCode()).isEqualTo(PROFILE_VERIFICATION_LOCKED));
-        verifyNoInteractions(passwordCheck);
+        verify(encoder, never()).matches("correct", "hash");
         when(clock.instant()).thenReturn(start.plusSeconds(300));
-        verification.verify("member", "hash", passwordCheck);
-        verify(passwordCheck).run();
+        verification.verify("member", "hash", correct);
         verification.requireVerified("member", "hash");
     }
 

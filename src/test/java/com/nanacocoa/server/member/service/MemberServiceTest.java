@@ -55,7 +55,7 @@ class MemberServiceTest {
     @BeforeEach
     void setUp() {
         passwordEncoder = new BCryptPasswordEncoder();
-        memberService = new MemberService(memberRepository, passwordEncoder, verificationSession);
+        memberService = new MemberService(java.time.Clock.systemUTC(), memberRepository, passwordEncoder, verificationSession);
         member = Member.builder()
                 .email("member@example.com")
                 .password(passwordEncoder.encode("current123!"))

@@ -39,9 +39,19 @@ test('valid reset clears password and token, disables duplicate submit, and requ
 test('missing and malformed tokens keep reset disabled without requests',async()=>{
   for(const hash of ['', '#token=invalid']){const h=harness({reset:true,hash});await h.submit();assert.equal(h.calls.length,0);assert.equal(h.button.disabled,true);}
 });
-test('mismatch and UTF-8 overflow cannot send reset',async()=>{
+test('mismatch and invalid length cannot send reset',async()=>{
   const h=harness({reset:true});h.inputs.passwordConfirmation.value='different';await h.submit();assert.equal(h.calls.length,0);
-  h.inputs.newPassword.value=h.inputs.passwordConfirmation.value='가'.repeat(25);await h.submit();assert.equal(h.calls.length,0);
+  for (const length of [7,73]) {
+    h.inputs.newPassword.value=h.inputs.passwordConfirmation.value='가'.repeat(length);
+    await h.submit();assert.equal(h.calls.length,0);
+  }
+});
+test('reset sends all 72 Korean characters unchanged',async()=>{
+  const h=harness({reset:true});
+  const password='가'.repeat(72);
+  h.inputs.newPassword.value=h.inputs.passwordConfirmation.value=password;
+  await h.submit();
+  assert.deepEqual(JSON.parse(h.calls[1].options.body),{token:raw,newPassword:password,passwordConfirmation:password});
 });
 test('CSRF rejection refreshes token and requests explicit resubmission without replay',async()=>{
   const h=harness({request:url=>url.endsWith('/csrf')?response(200,{data:{headerName:'X-CSRF-TOKEN',token:'test'}}):response(403,{code:'CSRF_INVALID'})});

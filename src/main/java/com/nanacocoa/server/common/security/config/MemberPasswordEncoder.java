@@ -18,7 +18,7 @@ final class MemberPasswordEncoder implements PasswordEncoder {
 
     @Override
     public String encode(CharSequence raw) {
-        return raw.toString().getBytes(StandardCharsets.UTF_8).length > 72
+        return exceedsBcryptLimit(raw)
                 ? PREFIX + pbkdf2.encode(raw) : bcrypt.encode(raw);
     }
 
@@ -28,6 +28,10 @@ final class MemberPasswordEncoder implements PasswordEncoder {
         if (encoded.startsWith(PREFIX)) {
             return pbkdf2.matches(raw, encoded.substring(PREFIX.length()));
         }
-        return bcrypt.matches(raw, encoded);
+        return !exceedsBcryptLimit(raw) && bcrypt.matches(raw, encoded);
+    }
+
+    private static boolean exceedsBcryptLimit(CharSequence raw) {
+        return raw.toString().getBytes(StandardCharsets.UTF_8).length > 72;
     }
 }

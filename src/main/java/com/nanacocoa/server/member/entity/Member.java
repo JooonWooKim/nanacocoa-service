@@ -6,11 +6,14 @@ import lombok.*;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
 import static com.nanacocoa.server.common.exception.ErrorCode.ADMIN_ACCESS_REQUIRED;
 import static com.nanacocoa.server.common.exception.ErrorCode.NOT_VALID_PASSWORD;
+import static com.nanacocoa.server.common.exception.ErrorCode.PROFILE_VERIFICATION_LOCKED;
 
 @Entity
 @Table(name = "members")
@@ -54,6 +57,32 @@ public class Member {
 
     @Column(name = "is_admin", nullable = false, columnDefinition = "BOOLEAN DEFAULT FALSE")
     private boolean admin = false;
+
+    @Column(name = "profile_verification_failures", nullable = false)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private int profileVerificationFailures;
+
+    @Column(name = "profile_verification_until_ms")
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private Long profileVerificationUntilMs;
+
+    public void verifyProfilePassword(PasswordEncoder encoder, String candidate, Instant now) {
+        if (profileVerificationUntilMs == null || now.toEpochMilli() >= profileVerificationUntilMs) {
+            profileVerificationFailures = 0;
+            profileVerificationUntilMs = now.plus(Duration.ofMinutes(5)).toEpochMilli();
+        }
+        if (profileVerificationFailures >= 5) {
+            throw new NanacocoaException(PROFILE_VERIFICATION_LOCKED);
+        }
+        if (!encoder.matches(candidate, password)) {
+            profileVerificationFailures++;
+            throw new NanacocoaException(NOT_VALID_PASSWORD);
+        }
+        profileVerificationFailures = 0;
+        profileVerificationUntilMs = null;
+    }
 
     public String checkoutAccount() {
         String identity = "nanacocoa.checkout.v1:" + id + ":" + createdAt;

@@ -3,8 +3,8 @@
 | 항목 | 내용 |
 | --- | --- |
 | 상태 | 기술 개발·검증 우선 · 판매자 운영 기준 협의는 후순위 대기(실제 출시 전 필수) |
-| 마이페이지 점검 | 2026-12-18 [main db26ed9](https://github.com/JooonWooKim/nanacocoa-service/pull/142) 기준 [마이페이지 PRD](../design-docs/PRD.md) 로컬 보완. 긴 비밀번호 저장, 동의값, 폼과 메뉴 수정. Java 315개와 JavaScript 137개 통과. Compose 앱 스모크 미실행. 병합 전이며 배포 시 새 해시 읽기 호환성과 브라우저 복원을 확인한다. |
-| 기준일 | 2026-12-18 확인한 원격 `main` `db26ed90567c6c1a19c33bc310da3049c056d808` · [PR #142](https://github.com/JooonWooKim/nanacocoa-service/pull/142) 병합 |
+| 마이페이지 점검 | [마이페이지 PRD](../design-docs/PRD.md)의 긴 비밀번호 저장, 동의값, 폼과 메뉴 수정은 PR #143으로 반영했다. 회원별 본인 확인 제한(V23) 및 [이메일 복구](account-recovery-prd.md)의 PBKDF2 적용은 작업 브랜치에서 구현하고 Java 319개와 JS 141개 통과를 확인했다. 병합 전이며 배포 전 MySQL 이행과 전체 인스턴스 전환, 브라우저 복원을 확인한다. |
+| 기준일 | 2026-12-18 확인한 원격 `main` `c22c4037aa0878912fab25eadc5171616d15a45e` · [PR #143](https://github.com/JooonWooKim/nanacocoa-service/pull/143) 병합 |
 | 대상 | 구매 회원, 배송·환불 운영자, 출시 승인 담당자 |
 | 배송 운영 UI 기준 | [이슈 #79](https://github.com/JooonWooKim/nanacocoa-service/issues/79) · [PR #81](https://github.com/JooonWooKim/nanacocoa-service/pull/81)로 `main` 반영 (`e377995`) |
 | FAQ UI 기준 | [이슈 #75](https://github.com/JooonWooKim/nanacocoa-service/issues/75) · [PR #76](https://github.com/JooonWooKim/nanacocoa-service/pull/76)로 `main` 반영 (`bcf77f1`) |
