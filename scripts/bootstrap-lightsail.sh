@@ -72,7 +72,7 @@ directory "$images" 10001 10001 750
 directory "$backup" "$(id -u "$operator")" "$(id -g "$operator")" 700
 
 if [ ! -e /swapfile ] && [ ! -L /swapfile ]; then
-    (umask 077; dd if=/dev/zero of=/swapfile bs=1M count=2048 oflag=excl status=none)
+    (umask 077; dd if=/dev/zero of=/swapfile bs=1M count=2048 conv=excl status=none)
     chmod 600 /swapfile
     mkswap /swapfile >/dev/null
     swapon /swapfile
