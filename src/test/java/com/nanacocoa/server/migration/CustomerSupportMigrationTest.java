@@ -34,5 +34,25 @@ class CustomerSupportMigrationTest {
                 assertThat(inquiries.getInt(1)).isZero();
             }
         }
+        Flyway.configure().dataSource(url,user,"").target("23").load().migrate();
+        try (var connection = DriverManager.getConnection(url,user,""); var sql = connection.createStatement()) {
+            sql.executeUpdate("""
+                    insert into support_inquiries (member_id, request_key, title, body, status, created_at)
+                    values (1, 'legacy', 'before V24', 'existing body', 'PENDING', current_timestamp)
+                    """);
+        }
+        var upgrade = Flyway.configure().dataSource(url,user,"").target("24").load();
+        assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(1);
+        upgrade.validate();
+        try (var connection = DriverManager.getConnection(url,user,""); var sql = connection.createStatement();
+             var rows = sql.executeQuery("""
+                     select i.body, a.inquiry_id from support_inquiries i
+                     left join support_inquiry_attachments a on i.id = a.inquiry_id
+                     where i.request_key = 'legacy'
+                     """)) {
+            assertThat(rows.next()).isTrue();
+            assertThat(rows.getString(1)).isEqualTo("existing body");
+            assertThat(rows.getObject(2)).isNull();
+        }
     }
 }

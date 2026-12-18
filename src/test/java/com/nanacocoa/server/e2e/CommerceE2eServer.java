@@ -33,6 +33,7 @@ public class CommerceE2eServer {
         }
         var options = new ArrayList<>(List.of(
             "--spring.config.name=application-e2e", "--server.address=127.0.0.1", "--server.port=18082",
+            "--spring.servlet.multipart.max-file-size=5MB", "--spring.servlet.multipart.max-request-size=6MB",
             "--spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2",
             "--spring.datasource.url=jdbc:h2:mem:commerce_e2e;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
             "--spring.datasource.driver-class-name=org.h2.Driver", "--spring.datasource.username=sa",
