@@ -45,6 +45,7 @@
 | 첫 판매 출고·배송 안내 증거 대조 | P0 · 구현·검증 완료 · main 반영 | [구현 PRD](first-sale-shipping-acceptance-check-prd.md) | [PR #121](https://github.com/JooonWooKim/nanacocoa-service/pull/121) 병합 (`c9124c2`) · 같은 시험 주문의 출고, 배송 정보 및 구매자 알림 연결 대조 · 합성 10개와 기존 회귀 19개 통과 · 전체 하네스 `BASELINED` | 승인된 운영 시험 주문의 실제 출고·배송 안내 자료 확보 및 인수 |
 | 첫 판매용 택배사 배포 설정 | P0 · 로컬 구현·검증 완료 · main 반영 대기 | [구현 PRD](first-sale-shipping-carriers-deployment-prd.md) | [이슈 #133](https://github.com/JooonWooKim/nanacocoa-service/issues/133) · 승인 파일을 읽기 전용으로 전달하는 선택 Compose 설정 · Docker 마운트, Spring 기동·오류, Chrome 모의 출고·배송 안내 통과 | 승인 파일을 최종 후보의 모든 앱에 적용하고 시험 주문의 출고·배송 안내 확인 |
 | 첫 판매 통합 인수 사전점검 | P0 · 로컬 구현·검증 완료 · main 반영 대기 | [구현 PRD](first-sale-integrated-preflight-prd.md) | [이슈 #122](https://github.com/JooonWooKim/nanacocoa-service/issues/122) · 같은 후보·대상의 시험 주문에 결제·배송 확인과 운영 사전점검 여섯 항목을 종합 · 합성 10개와 기존 회귀 39개 통과 · 전체 하네스 `BASELINED` | 승인된 정책 원문을 포함한 최종 후보와 시험 주문 자료로 사전점검 및 출시 승인 |
+| 첫 판매 공개 경로와 통합 사전점검 연결 | P0 · 로컬 구현·검증 완료 · main 반영 대기 | [구현 PRD](first-sale-public-path-preflight-prd.md) | [이슈 #141](https://github.com/JooonWooKim/nanacocoa-service/issues/141) · 판매 공개용 통합 실행에 익명 공개 조회 일곱 건을 포함 · 합성 HTTP와 격리 Spring 접수 가능·중지 검증 통과 | 승인 대상의 공개 경로와 실제 시험 주문 자료를 같은 실행에서 검증 |
 | 첫 판매 고객 화면 디자인 | P0 · 로컬 구현·검증 완료 · main 반영 대기 | [나나코코아 디자인 기준](../../DESIGN.md) | 홈·상품·계정·장바구니·주문서·결제 결과·주문·알림에 고객 화면 전용 테마 적용 · Chrome 390px·1280px 각 7개 구매 종단 및 9개 화면 검사 통과 · 전체 하네스 `BASELINED` · [검증 기록](../exec-plans/completed/storefront-mvp-design.md) | 승인 정책과 실제 상품을 포함한 최종 배포 후보로 구매 동선 화면 인수 |
 | 첫 판매 신규 주문 접수 일시 중지 | P0 · 로컬 구현·검증 완료 · main 반영 대기 | [구현 PRD](first-sale-order-intake-pause-prd.md) | [이슈 #125](https://github.com/JooonWooKim/nanacocoa-service/issues/125) · 새 주문과 재고 예약을 차단하고 기존 주문 재시도·결제·출고·환불 경로 유지 · Java 310개·격리 MySQL 90개·Chrome 2개 화면 크기 통과 · 전체 하네스 `BASELINED` | 운영 후보의 전체 인스턴스에 중지·재개 반영 및 ROLLOUT 인수 |
 | 첫 판매 상품 상세·장바구니 주문 중지 안내 | P0 · 로컬 구현·검증 완료 · main 반영 대기 | [구현 PRD](first-sale-order-intake-notice-prd.md) | [이슈 #127](https://github.com/JooonWooKim/nanacocoa-service/issues/127) · 공개 접수 상태 조회와 주문서 진입 전 안내·재확인 · Java 311개·JS 파일 18개·Chrome 2개 화면 크기 통과 · 전체 하네스 `BASELINED` | 최종 운영 후보에서 접수 중지 화면 확인 |
@@ -96,6 +97,7 @@
 17. 시험 주문을 시작하기 전에 [취소·반품·환불 정책 배포 설정](first-sale-return-policy-deployment-prd.md)으로 승인된 원문과 처리 설정을 대조해 같은 정책 버전을 적용한다. 시험 주문의 신청과 최초 결제액 기준 전체 환불을 확인한다.
 18. 판매 공개 전 [결제 설정 상태](first-sale-payment-configuration-check-prd.md)를 공개 경로 점검으로 확인한다. 승인된 제한 실구매에서 결제와 전체 환불 결과를 별도로 대조한다.
 19. [주문서 결제 불가 안내](first-sale-checkout-payment-availability-prd.md)는 결제 비활성 리허설에서 확인한다. 승인된 최종 후보에서 새 주문 진입과 기존 주문 복귀를 대조한다.
+20. 판매 공개 결정 전에 [공개 경로 포함 통합 사전점검](first-sale-public-path-preflight-prd.md)을 실행해 현재 구매 가능 상태와 기존 인수 증거를 함께 확인한다.
 
 [이슈 #89](https://github.com/JooonWooKim/nanacocoa-service/issues/89)의 결제·환불 현황 요약을 `feature/89`에서 구현·검증했다. 기존 개별 복구 화면에서 전체 미확정 건수, 최장 지연과 대상 목록을 확인할 수 있다. [PR #90](https://github.com/JooonWooKim/nanacocoa-service/pull/90)으로 `main`에 반영했다. 배포 대상 환경에서 현황 표시와 조회 성능 확인이 남아 있다.
 

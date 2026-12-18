@@ -7,7 +7,13 @@ from first_sale_acceptance import arguments, emit, inspect_input, load_check, pr
 
 payment = load_check("payment-acceptance-check")
 shipping = load_check("shipping-acceptance-check")
-OPTIONS = {"--preflight", "--payment", "--shipping", "--candidate", "--target"}
+public_paths = load_check("public-path-check")
+PUBLIC_OPTIONS = {
+    "--public-origin": public_paths.parse_target,
+    "--public-product-id": lambda value: public_paths.parse_integer(value, 1),
+    "--public-policy-revision": lambda value: public_paths.parse_integer(value, 1),
+}
+OPTIONS = {"--preflight", "--payment", "--shipping", "--candidate", "--target"} | PUBLIC_OPTIONS.keys()
 
 
 def prefixed(prefix, checks):
@@ -45,6 +51,28 @@ def check_order(payment_document, shipping_document):
     return preflight.check_result("ORDER_REFERENCE", "PASS", "ORDER_REFERENCE_MATCH")
 
 
+def check_public_paths(values):
+    try:
+        options = {option: parse(values[option]) for option, parse in PUBLIC_OPTIONS.items() if option in values}
+    except public_paths.CheckIssue as issue:
+        return [preflight.check_result("PUBLIC_PATH", issue.status, issue.reason)]
+    if not options:
+        return []
+    if options.keys() != PUBLIC_OPTIONS.keys():
+        return [preflight.check_result("PUBLIC_PATH", "BLOCKED", "EXPECTATIONS_MISSING")]
+
+    expected = public_paths.Expectations(
+        product_id=options["--public-product-id"], availability="ON_SALE",
+        policy_revision=options["--public-policy-revision"], signup_ready=True,
+        order_intake=True, payment_configured=True,
+    )
+    checks = public_paths.run_checks(options["--public-origin"], expected)
+    status, code = public_paths.summarize(checks)
+    summary = preflight.check_result("PUBLIC_PATH", status,
+                                     ("CHECKS_SATISFIED", "CHECKS_FAILED", "CHECKS_INCOMPLETE")[code])
+    return [summary, *prefixed("PUBLIC_PATH", checks)]
+
+
 def main(args):
     try:
         values = arguments(args, OPTIONS)
@@ -64,6 +92,7 @@ def main(args):
         *release_checks,
         *prefixed("PAYMENT", payment_checks),
         *prefixed("SHIPPING", shipping_checks),
+        *check_public_paths(values),
     ]
     return emit(checks, success="REVIEWABLE")
 

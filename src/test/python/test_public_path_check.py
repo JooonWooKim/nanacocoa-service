@@ -20,8 +20,8 @@ PAYMENT_STATUS = "/api/payments/checkout-status"
 PATHS = [HEALTH, CATEGORIES, PRODUCT_LIST, PRODUCT, POLICIES]
 
 
-class PublicPathCheckTest(unittest.TestCase):
-    def setUp(self):
+class PublicPathFixture:
+    def start_public_site(self):
         self.product = {"id": 42, "name": MARKER, "price": 41_000, "availability": "ON_SALE"}
         self.policy = {
             "revision": 4, "signupReady": True,
@@ -78,6 +78,11 @@ class PublicPathCheckTest(unittest.TestCase):
     def reply(self, path, body, code=200, content_type="application/json", **headers):
         payload = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.responses[path] = code, {"Content-Type": content_type, **headers}, payload
+
+
+class PublicPathCheckTest(PublicPathFixture, unittest.TestCase):
+    def setUp(self):
+        self.start_public_site()
 
     def invoke(self, *args, code):
         env = {**os.environ, "HTTP_PROXY": "http://127.0.0.1:1", "http_proxy": "http://127.0.0.1:1", "NO_PROXY": "", "no_proxy": ""}

@@ -95,15 +95,17 @@ JSON 형식으로 준비한 뒤 `./scripts/harness release-preflight --input <�
 
 정책·배송비 대조 후에는 공개 경로에서 배포 대상의 판매·가입 상태를 확인합니다. 판매 공개 전에는 `--expected-order-intake true --expected-payment-configured true`로 주문 접수와 결제 설정 상태를 확인합니다. 접수 중지나 결제 비활성 리허설에서는 해당 옵션에 `false`를 지정합니다. 결과를 대상 인수 기록에 남기고, 결제 승인과 환불은 운영 시험 주문으로 대조합니다. [첫 판매 공개 경로 점검](../product-specs/first-sale-public-path-check-prd.md#실행-계약)
 
-첫 판매에서는 승인 원문을 포함한 최종 후보의 사전점검 입력과 같은 시험 주문의 결제·전체 환불, 출고·배송 확인 자료를 함께 검사합니다.
+판매 공개 직전에는 최종 후보의 사전점검 입력, 같은 주문의 결제·전체 환불 및 출고·배송 자료, 현재 공개 경로를 함께 검사합니다. 운영 기록에서 후보를 제공하는 원점과 대상 별칭의 연결을 확인하고, 승인 상품 ID와 게시 정책 리비전을 지정합니다.
 
 ```sh
 ./scripts/harness first-sale-preflight --preflight "$PREFLIGHT_INPUT" \
   --payment "$PAYMENT_SUMMARY" --shipping "$SHIPPING_SUMMARY" \
-  --candidate "$RELEASE_CANDIDATE_SHA" --target "$RELEASE_TARGET"
+  --candidate "$RELEASE_CANDIDATE_SHA" --target "$RELEASE_TARGET" \
+  --public-origin "$PUBLIC_TARGET_ORIGIN" --public-product-id "$APPROVED_PRODUCT_ID" \
+  --public-policy-revision "$APPROVED_POLICY_REVISION"
 ```
 
-`REVIEWABLE`(0)은 같은 후보·대상·주문으로 확인했고 필수 항목을 모두 충족했다는 뜻입니다. `FAIL`(1)은 불일치 또는 입력 오류, `BLOCKED`(2)는 증거나 승인의 미확보 상태입니다. 담당자는 원본과 판정 결과를 확인한 뒤 기존 출시 절차에 따라 공개 여부를 결정합니다. [첫 판매 통합 인수 사전점검 PRD](../product-specs/first-sale-integrated-preflight-prd.md)
+`REVIEWABLE`(0)은 같은 후보·대상·주문의 필수 증거와 요청한 공개 경로가 모두 충족됐다는 뜻입니다. `FAIL`(1)은 불일치 또는 입력 오류, `BLOCKED`(2)는 자료 누락, 미승인 또는 일시적인 공개 조회 장애를 뜻합니다. 자료만 검토할 때는 세 공개 경로 옵션을 생략할 수 있습니다. 담당자는 원본과 판정 결과를 확인한 뒤 공개 여부를 결정합니다. [공개 경로 통합 점검 PRD](../product-specs/first-sale-public-path-preflight-prd.md)
 
 ## 신규 주문 접수 일시 중지
 
