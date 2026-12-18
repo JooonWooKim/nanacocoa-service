@@ -63,7 +63,12 @@ class FlywayMigrationTest {
 				.dataSource(url, username, "")
 				.locations("classpath:db/migration")
 				.load();
-		assertThat(allMigrations.migrate().migrationsExecuted).isEqualTo(4);
+		assertThat(allMigrations.migrate().migrationsExecuted).isEqualTo(5);
+		try (Connection connection = DriverManager.getConnection(url, username, "");
+			 Statement statement = connection.createStatement();
+			 ResultSet rows = statement.executeQuery("select email_hash, failures, expires_at_ms from login_failures")) {
+			assertThat(rows.next()).isFalse();
+		}
 
 		try (Connection connection = DriverManager.getConnection(url, username, "");
 			 Statement statement = connection.createStatement();

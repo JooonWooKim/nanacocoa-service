@@ -60,7 +60,7 @@ class SessionSecurityHttpTest {
 
         var failedLogin = send("POST", LOGIN, anonymous, beforeLogin,
                 CREDENTIALS.replace("test-password", "incorrect"));
-        assertThat(failedLogin.statusCode()).isEqualTo(400);
+        assertThat(failedLogin.statusCode()).isEqualTo(401);
         assertThat(failedLogin.headers().allValues("Set-Cookie")).isEmpty();
         assertThat(send("GET", ORDERS, anonymous, null, null).statusCode()).isEqualTo(401);
 

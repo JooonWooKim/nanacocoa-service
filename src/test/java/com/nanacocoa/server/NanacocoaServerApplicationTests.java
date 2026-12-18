@@ -148,8 +148,8 @@ class NanacocoaServerApplicationTests {
                 .content("""
                     {"email":"invalid-login@example.test","password":"wrong-password"}
                     """))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value("MEMBER_02"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.code").value("AUTH_07"))
             .andReturn();
 
         var session = (MockHttpSession) result.getRequest().getSession(false);
