@@ -24,6 +24,7 @@
 - [기술부채 추적기](exec-plans/tech-debt-tracker.md)
 
 ## 운영 절차
+- [Lightsail 4GB 초기화·메모리 예산·단계별 공개](runbooks/lightsail-4gb-deployment.md)
 - [운영 HTTPS 배포와 DB 복구](runbooks/production-deployment.md)
 
 - [로컬 개발](runbooks/local-development.md)

@@ -8,7 +8,7 @@
 Nanacocoa는 하나의 Spring Boot 애플리케이션에서 정적 쇼핑 페이지와 JSON
 API를 제공합니다. MySQL은 영구 데이터의 기준 저장소이고, Redis는 분산
 결제 락을 지원하며, Toss Payments는 결제 제공자입니다. 상품 이미지는
-설정에 따라 mock 구현 또는 S3를 사용합니다.
+설정에 따라 mock, local 또는 S3를 사용합니다.
 
 ```text
 브라우저
@@ -16,7 +16,7 @@ API를 제공합니다. MySQL은 영구 데이터의 기준 저장소이고, Red
      -> Controller
         -> Service 또는 PaymentFacade
            -> Repository -> JPA -> MySQL
-           -> ProductImageStorage -> mock 또는 S3
+           -> ProductImageStorage -> mock, local 또는 S3
            -> OrderPaymentLock -> 로컬/Redis 락
            -> TossPaymentsClient -> Toss Payments
   -> Actuator 상태 확인
@@ -320,7 +320,7 @@ checkout은 기존 주문 제출 결과 조회를 우선하며 신규 미편집 
 - 브라우저는 Toss Payments 공식 V2 SDK를 사용합니다. 인증된
   `PaymentClientConfigController -> PaymentClientConfigService` 경계는 공개용
   클라이언트 키만 반환하며 시크릿 키는 반환하지 않습니다.
-- `ProductImageStorage`는 설정에 따라 mock 또는 S3 동작을 선택합니다.
+- `ProductImageStorage`는 설정에 따라 mock, local 또는 S3 동작을 선택합니다. local은 전용 호스트 경로에 쓰고 Caddy의 읽기 전용 마운트로 공개합니다.
 - `OrderPaymentLock`은 로컬·Redis 락 동작을 추상화합니다.
 - 비밀값은 환경 변수로만 주입하며 소스, 증거, 로그, 생성 문서에 나타나면
   안 됩니다.

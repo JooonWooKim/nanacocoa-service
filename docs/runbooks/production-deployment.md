@@ -1,6 +1,6 @@
 # 단일 서버 HTTPS 배포와 DB 복구
 
-이 절차는 Linux 호스트 한 대의 Compose 프로젝트를 대상으로 한다. app 교체 중 짧은 중단이 생길 수 있다. 배포 성공은 판매 승인과 별도로 기록한다.
+[Lightsail 4GB 초기화와 단계별 공개](lightsail-4gb-deployment.md)를 먼저 확인한다. 이 절차는 Linux 호스트 한 대의 Compose 프로젝트를 대상으로 한다. app 교체 중 짧은 중단이 생길 수 있다. 배포 성공은 판매 승인과 별도로 기록한다.
 
 ## 사용자 입력·승인이 필요한 항목
 
@@ -27,7 +27,8 @@
 | POLICY_SIGNUP_ENABLED, CHECKOUT_ACCEPTING_NEW_ORDERS, SHIPPING_FLATFEEWON | 공개 승인 전 두 스위치를 명시적으로 false로 설정한다. 배송비와 [정책](service-policy.md) revision을 검토한다. 승인 문서와 이력은 src/main/resources/policies/catalog.json에 포함해 후보를 다시 만든다. |
 | NOTIFICATIONS_ENABLED, NOTIFICATIONS_STARTS_AT | [알림](order-notifications.md)을 켤 때 승인된 UTC 시각을 Z 형식으로 넣는다. 재개 시 기존 값을 유지한다. |
 | TOSS_PAYMENTS_ENABLED, TOSS_PAYMENTS_BASE_URL, TOSS_PAYMENTS_CLIENT_KEY, TOSS_PAYMENTS_SECRET_KEY, PAYMENT_RECONCILIATION_ENABLED | [결제](payment-environment.md) 운영 조건과 상점 일치를 확인한다. 승인 전 결제와 자동 복구는 끈다. |
-| PRODUCT_IMAGE_STORAGE_MODE, PRODUCT_IMAGE_BUCKET, PRODUCT_IMAGE_PUBLIC_BASE_URL, AWS_REGION | 실제 상품 저장소와 최소 권한 역할을 확인한다. |
+| PRODUCT_IMAGE_STORAGE_MODE=local | PRODUCT_IMAGE_HOST_PATH는 저장소 밖 실제 전용 디렉터리다. PRODUCT_IMAGE_PUBLIC_BASE_URL은 https://도메인/product-images, 앱 내부 경로는 /var/lib/nanacocoa/product-images로 고정한다. |
+| PRODUCT_IMAGE_STORAGE_MODE=s3 | PRODUCT_IMAGE_BUCKET, PRODUCT_IMAGE_PUBLIC_BASE_URL, AWS_REGION 및 최소 권한 자격 증명을 확인한다. 기존 URL을 위해 호스트 경로와 Caddy 마운트도 유지한다. |
 | BACKUP_DIR | 호스트 셸에 export한다. 기본은 checkout 상위의 nanacocoa-backups다. 저장소 밖 본인 소유 700 디렉터리를 모든 작업에서 동일하게 사용한다. |
 
 ## 배포 전 확인
@@ -35,7 +36,7 @@
 - [ ] 승인 후보의 소문자 40자리 SHA와 이전 운영 SHA, 이미지 ID·출처, 설정 버전을 대조한다. 같은 태그를 다시 붙이지 않는다. 기존 앱이 latest이면 먼저 운영 이미지 식별과 SHA 고정을 완료한다.
 - [ ] 같은 후보의 원격 품질·MySQL 검사, 기준선 승인, 격리 리허설과 복원 결과를 보관한다. [사전점검](../product-specs/production-release-preflight-prd.md)에 따라 `./scripts/harness release-preflight --input "$EVIDENCE_FILE"`을 실행한다. 누락된 운영 증거는 공개 전에 보완한다.
 - [ ] 정책·택배사·반품 파일 내용, 알림 시각, 이전 앱과 [Flyway](database-migrations.md) 호환성, 결제·주문 처리 중지 계획을 확인한다. 자동 검사는 문서의 법적 승인과 외부 키 유효성을 보증하지 않는다.
-- [ ] MySQL과 Redis가 정상이며 복구 가능한 별도 백업이 있는지 확인한다. 최초 설치에만 `docker compose -f compose.yaml up -d --wait mysql redis`로 준비한다. 빈 DB 백업은 실제 데이터 복원 증거가 될 수 없다.
+- [ ] MySQL과 Redis가 정상이며 복구 가능한 별도 백업이 있는지 확인한다. 최초 설치에만 `docker compose -f compose.yaml -f deploy/compose.shipping-carriers.yml -f deploy/compose.return-policy.yml -f deploy/compose.tls-proxy.yml -f deploy/compose.lightsail.yml up -d --wait mysql redis`로 준비한다. 빈 DB 백업은 실제 데이터 복원 증거가 될 수 없다.
 
 ## 배포
 
@@ -51,7 +52,7 @@ docker build --label "org.opencontainers.image.revision=$CANDIDATE_SHA" \
 ./scripts/deploy-release.sh "$CANDIDATE_SHA"
 ```
 
-배포는 네 Compose 파일을 합쳐 설정과 이미지 revision을 검증하고 현재 DB를 백업한다. MySQL과 Redis를 재생성하지 않고 app과 caddy를 기동한다. 컨테이너 준비 후 loopback과 공개 HTTPS의 /actuator/health가 모두 UP이어야 성공한다. 서버에서 자기 도메인으로 접근 가능해야 한다. 기존 앱이 없으면 첫 배포 실패 시 사용할 이전 이미지가 없을 수 있다.
+배포는 기본·배송·반품·TLS·Lightsail 다섯 Compose 파일을 합쳐 설정과 이미지 revision을 검증하고 현재 DB를 백업한다. MySQL과 Redis를 재생성하지 않고 app과 caddy를 기동한다. 컨테이너 준비 후 loopback과 공개 HTTPS의 /actuator/health가 모두 UP이어야 성공한다. 서버에서 자기 도메인으로 접근 가능해야 한다. 기존 앱이 없으면 첫 배포 실패 시 사용할 이전 이미지가 없을 수 있다.
 
 ## 배포 후 확인
 
@@ -76,7 +77,7 @@ docker build --label "org.opencontainers.image.revision=$CANDIDATE_SHA" \
 # 앱 롤백
 APP_IMAGE_TAG="${PREVIOUS_SHA:?}" docker compose -f compose.yaml \
   -f deploy/compose.shipping-carriers.yml -f deploy/compose.return-policy.yml \
-  -f deploy/compose.tls-proxy.yml up -d --no-build --no-deps app
+  -f deploy/compose.tls-proxy.yml -f deploy/compose.lightsail.yml up -d --no-build --no-deps app
 ```
 
 ```sh

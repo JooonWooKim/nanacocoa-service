@@ -1,0 +1,48 @@
+services:
+  app:
+    mem_limit: 1400m
+    memswap_limit: 1400m
+    environment:
+      JAVA_TOOL_OPTIONS: "${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=65.0 -XX:+UseG1GC -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=128m -XX:+ExitOnOutOfMemoryError}"
+      PRODUCT_IMAGE_LOCAL_DIR: /var/lib/nanacocoa/product-images
+    volumes:
+      - type: bind
+        source: "${PRODUCT_IMAGE_HOST_PATH:?PRODUCT_IMAGE_HOST_PATH is required}"
+        target: /var/lib/nanacocoa/product-images
+        bind:
+          create_host_path: false
+
+  mysql:
+    mem_limit: 1024m
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --innodb-buffer-pool-size=512M
+      - --max-connections=50
+      - --skip-name-resolve
+      - --performance-schema=OFF
+      - --table-open-cache=400
+      - --tmp-table-size=32M
+      - --max-heap-table-size=32M
+      - --binlog-expire-logs-seconds=259200
+
+  redis:
+    mem_limit: 256m
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        printf 'save ""\nappendonly no\nmaxmemory 64mb\nmaxmemory-policy noeviction\nrequirepass %s\n' "$${REDIS_PASSWORD}" > /tmp/redis.conf
+        exec redis-server /tmp/redis.conf
+
+  caddy:
+    mem_limit: 128m
+    group_add: ["10001"]
+    volumes:
+      - type: bind
+        source: "${PRODUCT_IMAGE_HOST_PATH:?PRODUCT_IMAGE_HOST_PATH is required}"
+        target: /srv/product-images
+        read_only: true
+        bind:
+          create_host_path: false

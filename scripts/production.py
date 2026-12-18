@@ -14,7 +14,8 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ["docker", "compose", "-f", "compose.yaml"]
 STACK = BASE + ["-f", "deploy/compose.shipping-carriers.yml",
-                "-f", "deploy/compose.return-policy.yml", "-f", "deploy/compose.tls-proxy.yml"]
+                "-f", "deploy/compose.return-policy.yml", "-f", "deploy/compose.tls-proxy.yml",
+                "-f", "deploy/compose.lightsail.yml"]
 SHA = r"[0-9a-f]{40}"
 
 
@@ -103,6 +104,23 @@ def validate(services):
                        if v["target"] == f"/run/nanacocoa/{name}.yml"), None)
         require(source and Path(source).is_file() and Path(source).stat().st_size
                 and ROOT not in Path(source).resolve().parents, "외부 배송·반품 파일을 확인하세요.")
+    if env.get("PRODUCT_IMAGE_STORAGE_MODE", "").lower() == "local":
+        require(env.get("PRODUCT_IMAGE_PUBLIC_BASE_URL") == f"https://{domain}/product-images",
+                "로컬 이미지 공개 URL을 확인하세요.")
+        target = "/var/lib/nanacocoa/product-images"
+        require(env.get("PRODUCT_IMAGE_LOCAL_DIR") == target, "앱 이미지 경로를 확인하세요.")
+        mounts = []
+        for service, path, readonly in ((app, target, False), (services["caddy"], "/srv/product-images", True)):
+            mount = next((v for v in service["volumes"] if v["target"] == path), None)
+            require(mount and mount["type"] == "bind" and mount.get("read_only", False) == readonly,
+                    "상품 이미지 마운트 권한을 확인하세요.")
+            source = Path(mount["source"])
+            require(source.is_absolute() and not source.is_symlink() and source.is_dir(),
+                    "PRODUCT_IMAGE_HOST_PATH 실제 디렉터리가 필요합니다.")
+            mounts.append(source.resolve())
+        host = mounts[0]
+        require(host == mounts[1] and not host.is_relative_to(ROOT) and not ROOT.is_relative_to(host),
+                "저장소 외부의 동일한 이미지 전용 디렉터리가 필요합니다.")
     catalog = json.loads((ROOT / "src/main/resources/policies/catalog.json").read_bytes())
     if env["POLICY_SIGNUP_ENABLED"].lower() == "true":
         require(catalog["documents"], "가입 활성화에 필요한 정책 문서가 없습니다.")

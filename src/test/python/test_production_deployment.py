@@ -104,11 +104,39 @@ echo "$HEALTH"
         self.invoke("deploy-release", SHA)
         calls = self.trace.read_text()
         self.assertLess(calls.index("mysqldump"), calls.index(" up "))
-        self.assertIn("compose.tls-proxy.yml up", calls)
+        self.assertIn("compose.tls-proxy.yml -f deploy/compose.lightsail.yml up", calls)
         self.assertIn("http://127.0.0.1:8181/actuator/health", calls)
         self.assertIn("https://shop.example.test/actuator/health", calls)
         self.env["UP"] = "1"
         self.assertIn("APP_IMAGE_TAG=" + OLD, self.invoke("deploy-release", SHA, ok=False).stderr)
+
+    def test_local_images_validate_before_backup(self):
+        directory = self.base / "images"
+        directory.mkdir()
+        target = "/var/lib/nanacocoa/product-images"
+        env = self.app["environment"]
+        url = "https://shop.example.test/product-images"
+        env.update(PRODUCT_IMAGE_STORAGE_MODE="local", PRODUCT_IMAGE_LOCAL_DIR=target,
+                   PRODUCT_IMAGE_PUBLIC_BASE_URL=url)
+        app = dict(type="bind", source=str(directory), target=target)
+        proxy = dict(type="bind", source=str(directory), target="/srv/product-images", read_only=True)
+        self.app["volumes"].append(app)
+        self.services["caddy"]["volumes"] = [proxy]
+        for value in (url + "/", "http://shop.example.test/product-images", "https://other.example.test/product-images"):
+            env["PRODUCT_IMAGE_PUBLIC_BASE_URL"] = value
+            self.invoke("deploy-release", SHA, ok=False)
+        env["PRODUCT_IMAGE_PUBLIC_BASE_URL"] = url
+        for path in (self.root, self.root / "deploy", directory / "missing", self.base):
+            app["source"] = proxy["source"] = str(path)
+            self.invoke("deploy-release", SHA, ok=False)
+        app["source"] = proxy["source"] = str(directory)
+        proxy["read_only"] = False
+        self.invoke("deploy-release", SHA, ok=False)
+        self.assertNotIn("mysqldump", self.trace.read_text())
+        proxy["read_only"] = True
+        self.invoke("deploy-release", SHA)
+        env.update(PRODUCT_IMAGE_STORAGE_MODE="s3", PRODUCT_IMAGE_PUBLIC_BASE_URL="https://cdn.example.test")
+        self.invoke("deploy-release", SHA)
 
     def test_down_health_reports_previous_image(self):
         # Only the isolated CLI process skips the retry delays.
@@ -116,6 +144,7 @@ echo "$HEALTH"
         self.env.update(PYTHONPATH=str(self.base), HEALTH='{"status":"DOWN"}', RUNNING="yes")
         result = self.invoke("deploy-release", SHA, ok=False)
         self.assertIn("APP_IMAGE_TAG=" + OLD, result.stderr)
+        self.assertIn("compose.lightsail.yml up", result.stderr)
         self.assertIn("상태 확인 실패", result.stderr)
         self.assertNotIn("https://", self.trace.read_text())
 
@@ -146,7 +175,7 @@ echo "$HEALTH"
         ["docker", "compose", "version"], capture_output=True).returncode == 0, "Compose unavailable")
     def test_real_compose_merge_without_runtime(self):
         shutil.copy(ROOT / "deploy/templates/compose.template.yml", self.root / "compose.yaml")
-        for name in ("tls-proxy", "return-policy", "shipping-carriers"):
+        for name in ("tls-proxy", "return-policy", "shipping-carriers", "lightsail"):
             shutil.copy(ROOT / f"deploy/compose.{name}.yml", self.root / "deploy")
         cmd = ["docker", "compose", "--env-file", "/dev/null", "-f", "compose.yaml"]
         env = dict(PATH=os.environ["PATH"], HOME=os.environ["HOME"], DB_USERNAME="fixture",
@@ -181,6 +210,28 @@ echo "$HEALTH"
         self.assertEqual(app["ports"], base["services"]["app"]["ports"])
         env["ACME_EMAIL"] = "ops@example.test"
         self.assertEqual(model()["services"]["caddy"]["environment"]["ACME_OPTION"], "email ops@example.test")
+
+        cmd.extend(["-f", "deploy/compose.lightsail.yml"])
+        model(False)
+        env.update(PRODUCT_IMAGE_HOST_PATH=str(self.base), PRODUCT_IMAGE_STORAGE_MODE="local")
+        subprocess.run(cmd + ["config", "--quiet"], cwd=self.root, env=env, check=True, capture_output=True)
+        services = model()["services"]
+        for name, limit in dict(app=1400, mysql=1024, redis=256, caddy=128).items():
+            self.assertEqual(int(services[name]["mem_limit"]), limit * 1024**2)
+        self.assertEqual(services["mysql"]["volumes"], base["services"]["mysql"]["volumes"])
+        self.assertIn("--innodb-buffer-pool-size=512M", services["mysql"]["command"])
+        self.assertIn("maxmemory-policy noeviction", services["redis"]["command"][-1])
+        self.assertNotIn("fixture", services["redis"]["command"][-1])
+        appenv = services["app"]["environment"]
+        self.assertIn("MaxRAMPercentage=65.0", appenv["JAVA_TOOL_OPTIONS"])
+        self.assertEqual(appenv["PRODUCT_IMAGE_LOCAL_DIR"], "/var/lib/nanacocoa/product-images")
+        for name, target in (("app", appenv["PRODUCT_IMAGE_LOCAL_DIR"]), ("caddy", "/srv/product-images")):
+            mount, = [v for v in services[name]["volumes"] if v["target"] == target]
+            self.assertEqual(mount["source"], str(self.base))
+            self.assertEqual(mount.get("read_only", False), name == "caddy")
+            self.assertFalse(mount["bind"].get("create_host_path", False))
+        env["JAVA_TOOL_OPTIONS"] = "-Xmx700m"
+        self.assertEqual(model()["services"]["app"]["environment"]["JAVA_TOOL_OPTIONS"], "-Xmx700m")
 
 
 if __name__ == "__main__":

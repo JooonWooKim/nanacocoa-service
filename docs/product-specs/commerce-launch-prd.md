@@ -3,8 +3,9 @@
 | 항목 | 내용 |
 | --- | --- |
 | 상태 | 기술 개발·검증 우선 · 판매자 운영 기준 협의는 후순위 대기(실제 출시 전 필수) |
+| 단일 서버 준비 | [Lightsail 4GB 운영 구성](../runbooks/lightsail-4gb-deployment.md)과 로컬 상품 저장소를 브랜치에서 구현했다. Compose 병합·MySQL 기동·Caddy 이미지 경로는 격리 검증했다. 실서버 용량·복구·도메인·정책·실결제 인수는 남아 있다. |
 | 마이페이지 점검 | [마이페이지](../design-docs/PRD.md)와 [복구](account-recovery-prd.md)의 회원별 실패 제한 및 PBKDF2 통일은 PR #144로 반영했다. 실제 MySQL 이행과 브라우저 복원은 배포 전에 확인한다. |
-| 기준일 | 2026-12-18 원격 main `5b4e11cea0800f46a2a94671c2da55a593631088` · [PR #148](https://github.com/JooonWooKim/nanacocoa-service/pull/148) 병합 |
+| 기준일 | 2026-12-19 원격 main `eef37b4d9890bdedb4db1336c334fb37769f23f5` · [PR #149](https://github.com/JooonWooKim/nanacocoa-service/pull/149) 병합 |
 | 대상 | 구매 회원, 배송·환불 운영자, 출시 승인 담당자 |
 | 배송 운영 UI 기준 | [이슈 #79](https://github.com/JooonWooKim/nanacocoa-service/issues/79) · [PR #81](https://github.com/JooonWooKim/nanacocoa-service/pull/81)로 `main` 반영 (`e377995`) |
 | FAQ UI 기준 | [이슈 #75](https://github.com/JooonWooKim/nanacocoa-service/issues/75) · [PR #76](https://github.com/JooonWooKim/nanacocoa-service/pull/76)로 `main` 반영 (`bcf77f1`) |
@@ -34,7 +35,7 @@
 | OPS-SLACK-REPLY-PILOT | P1 · main 반영 완료 / 실제 인수 BLOCKED | [장애 자료 실제 Slack 회신 파일럿](slack-incident-reply-pilot-prd.md) | [이슈 #65](https://github.com/JooonWooKim/nanacocoa-service/issues/65) · 고정 합성 승인 미확정 사례와 모의 HTTP 10개 통과 · [PR #66](https://github.com/JooonWooKim/nanacocoa-service/pull/66) 병합 | 승인된 테스트 설정 확보와 실제 테스트 회신 |
 | OPS-INCIDENT-ANALYSIS | P1 · 모의 구현 · main 반영 완료 | [주문·결제 AI 장애 분석](incident-analysis-prd.md) | [이슈 #61](https://github.com/JooonWooKim/nanacocoa-service/issues/61) · `feature/61` · 모의 모델로 근거가 연결된 원인 후보·다음 확인 절차 출력 | 세 장애 유형과 계약·한도 집중 검사 9개 통과. [PR #62](https://github.com/JooonWooKim/nanacocoa-service/pull/62) 병합 · H2·MySQL PR 검사 통과. 실제 모델·운영 인수 대기 |
 | OPS-INCIDENT-LIVE-PILOT | P1 · main 반영 완료 / 실제 인수 BLOCKED | [장애 분석 실제 모델 파일럿](incident-analysis-live-pilot-prd.md) | [이슈 #63](https://github.com/JooonWooKim/nanacocoa-service/issues/63) · `feature/63` · 명시적 로컬 실행, 합성 장애 3종, 후보·근거 검증과 호출 한도 | 모의 HTTP 11개 통과. 전용 키 미설정으로 실제 호출 0회. [PR #64](https://github.com/JooonWooKim/nanacocoa-service/pull/64) 병합 · H2·MySQL PR 검사 통과. 실제 인수 대기 |
-| SEC | P0 | [세션 보안](session-security-prd.md) | PR #15 병합. 세션 쓰기 전반의 CSRF 보호, POST 로그아웃, 로그인 세션 ID 회전 구현. 이번 변경에서 로그인 실패 제한과 오류 통일 추가 | 이슈 #32 기술 회귀 완료. 배포 대상 최종 검증은 별도 |
+| SEC | P0 | [세션 보안](session-security-prd.md) | PR #15 병합. 세션 쓰기 전반의 CSRF 보호, POST 로그아웃, 로그인 세션 ID 회전 구현. PR #149에서 로그인 실패 제한과 오류 통일 반영 | 이슈 #32 기술 회귀 완료. 배포 대상 최종 검증은 별도 |
 | PAY | P0 | [결제 환경 분리와 모의 PG 검증](payment-environment-prd.md) | 결제 승인·취소·조회·복구 구현. PR #17의 환경 분리·모의 PG와 PR #21의 주문 제출 멱등성 병합. [PR #23](https://github.com/JooonWooKim/nanacocoa-service/pull/23)으로 [미확정 거래 운영 조회·개별 복구](payment-operations-prd.md) 구현·검증 및 main 반영 완료 | 미확정 거래 점검 담당자·문의 대응 절차 승인, 모의 PG·RETURN 기술 종단 검증은 이슈 #32에서 완료. 운영 설정·배포 대상 인수 별도 |
 | 첫 판매 구매 동선·배송비 | P0 · main 반영 | [첫 판매 인수 계획](../exec-plans/active/mvp-first-sale-release.md) | 상품 선택 후 가입·로그인해 주문서로 복귀. 서버가 주문당 고정 배송비를 저장하고 최초 결제 총액을 승인·전체 환불에 사용. V22로 기존 주문 총액 보존 | [판매자 정책·배송비 승인](mvp-seller-policy-draft.md), 최종 후보 품질·사전점검 및 제한 실구매 |
 | 첫 판매 정책·배송비 사전검사 | P0 · main 반영 | [구현 PRD](first-sale-policy-shipping-check-prd.md) | [PR #115](https://github.com/JooonWooKim/nanacocoa-service/pull/115) 병합 (`ad22943`) · 서버 기동 없이 정책·배송비 대조. 합성 CLI와 Java 308개 PASS, 전체 하네스 BASELINED | 판매자 승인본으로 최종 후보 검사, 운영 사전점검 및 제한 실구매 |
@@ -248,7 +249,7 @@ H2·격리 MySQL 8.4의 신청·출고 경합·환불·복구·재입고 집중 
 
 ### SEC · 세션 보안
 
-- [로그인 실패 제한](../exec-plans/completed/login-failure-limit.md)은 등록 여부와 무관하게 동일한 401을 반환하고 첫 실패부터 5분간 이메일별 5회 실패 후 남은 시간 동안 429로 차단한다. H2 및 격리 MySQL 8.4.10에서 병렬 차단·만료·성공 초기화를 검증했다. main 병합 후 배포 시 V25 적용과 모든 인스턴스의 정책 일치를 확인한다.
+- [로그인 실패 제한](../exec-plans/completed/login-failure-limit.md)은 등록 여부와 무관하게 동일한 401을 반환하고 첫 실패부터 5분간 이메일별 5회 실패 후 남은 시간 동안 429로 차단한다. H2 및 격리 MySQL 8.4.10에서 병렬 차단·만료·성공 초기화를 검증했다. 배포 시 V25 적용과 모든 인스턴스의 정책 일치를 확인한다.
 
 토큰 API와 화면 오류 복구 계약은 [세션 보안 구현 PRD](session-security-prd.md)를 따른다.
 
