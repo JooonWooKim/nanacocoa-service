@@ -67,7 +67,8 @@ final class InquiryImage {
                 reader.addIIOReadWarningListener((source, message) -> warning.set(true));
                 BufferedImage decoded = reader.read(0);
                 if (decoded == null || warning.get()) throw new NanacocoaException(SUPPORT_IMAGE_INVALID);
-                byte[] content = encode(decoded, format);
+                int orientation = format.equals("jpeg") ? JpegOrientation.read(original) : 1;
+                byte[] content = encode(decoded, format, orientation);
                 return new Prepared("image/" + format, sha256(original), content);
             } finally {
                 reader.dispose();
@@ -75,13 +76,15 @@ final class InquiryImage {
         }
     }
 
-    private static byte[] encode(BufferedImage decoded, String format) throws IOException {
+    private static byte[] encode(BufferedImage decoded, String format, int orientation) throws IOException {
         int mode = format.equals("png") && decoded.getColorModel().hasAlpha()
                 ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
-        BufferedImage normalized = new BufferedImage(decoded.getWidth(), decoded.getHeight(), mode);
+        int width = decoded.getWidth(), height = decoded.getHeight();
+        boolean swap = orientation >= 5;
+        BufferedImage normalized = new BufferedImage(swap ? height : width, swap ? width : height, mode);
         var canvas = normalized.createGraphics();
         try {
-            canvas.drawImage(decoded, 0, 0, null);
+            canvas.drawImage(decoded, JpegOrientation.transform(orientation, width, height), null);
         } finally {
             canvas.dispose();
         }

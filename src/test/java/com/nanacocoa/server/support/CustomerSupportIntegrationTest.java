@@ -18,6 +18,8 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
@@ -396,6 +398,60 @@ class CustomerSupportIntegrationTest {
     private FaqDraftView resetFaqDraft() {
         sql.update("update support_faq_draft set revision = 0, catalog_revision = null, items_json = null where id = 1");
         return faqDrafts.get(user(admin));
+    }
+
+    @Test void jpegOrientationIsAppliedToStoredPixelsBeforeRemovingExif() throws Exception {
+        var session = login(owner);
+        var input = inquiryPart(new SupportRequests.Create("방향 확인", "사진", null));
+        // Quadrants A, B, C, D in reading order. Sample centers to avoid JPEG edge artifacts.
+        String[] expected = {"ABCD", "BADC", "DCBA", "CDAB", "ACBD", "CADB", "DBCA", "BDAC"};
+        for (int orientation = 1; orientation <= 8; orientation++) {
+            byte[] source = orientedJpeg(orientation);
+            var file = new MockMultipartFile("photo", "fixture.jpg", "image/jpeg", source);
+            var result = mvc.perform(multipart(API).file(input).file(file).session(session).with(csrf(mvc))
+                            .header("Idempotency-Key", key()))
+                    .andExpect(status().isCreated()).andReturn();
+            long id = json.readTree(result.getResponse().getContentAsByteArray()).at("/data/id").asLong();
+            byte[] stored = mvc.perform(get(API + "/" + id + "/attachment").session(session))
+                    .andExpect(status().isOk()).andExpect(content().contentType("image/jpeg"))
+                    .andReturn().getResponse().getContentAsByteArray();
+            assertThat(new String(stored, StandardCharsets.ISO_8859_1)).doesNotContain("Exif");
+            var image = ImageIO.read(new ByteArrayInputStream(stored));
+            assertThat(image.getWidth()).isEqualTo(orientation >= 5 ? 32 : 64);
+            assertThat(image.getHeight()).isEqualTo(orientation >= 5 ? 64 : 32);
+            for (int corner = 0; corner < 4; corner++) {
+                int x = image.getWidth() * (1 + 2 * (corner % 2)) / 4;
+                int y = image.getHeight() * (1 + 2 * (corner / 2)) / 4;
+                int shade = expected[orientation - 1].charAt(corner) - 'A';
+                assertThat(image.getRGB(x, y) & 255).as("orientation %s, corner %s", orientation, corner)
+                        .isBetween(shade * 64 + 24, shade * 64 + 40);
+            }
+        }
+    }
+
+    private static byte[] orientedJpeg(int orientation) throws IOException {
+        var image = new BufferedImage(64, 32, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < 32; y++) {
+            for (int x = 0; x < 64; x++) {
+                int gray = 32 + 64 * (x / 32 + 2 * (y / 16));
+                image.setRGB(x, y, gray * 0x010101);
+            }
+        }
+        var output = new ByteArrayOutputStream();
+        ImageIO.write(image, "jpeg", output);
+        byte[] jpeg = output.toByteArray();
+        // Insert APP1 after JFIF. Alternate TIFF byte order and put a different tag first.
+        int offset = 4 + Short.toUnsignedInt(ByteBuffer.wrap(jpeg).getShort(4));
+        boolean little = orientation % 2 == 0;
+        var result = ByteBuffer.allocate(jpeg.length + 48);
+        result.put(jpeg, 0, offset).putShort((short) 0xffe1).putShort((short) 46);
+        result.put("Exif".getBytes(StandardCharsets.US_ASCII)).putShort((short) 0);
+        result.order(little ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN);
+        result.putShort((short) (little ? 0x4949 : 0x4d4d)).putShort((short) 42).putInt(8).putShort((short) 2);
+        result.putShort((short) 0x0100).putShort((short) 4).putInt(1).putInt(64);
+        result.putShort((short) 0x0112).putShort((short) 3).putInt(1).putShort((short) orientation);
+        result.putShort((short) 0).putInt(0);
+        return result.put(jpeg, offset, jpeg.length - offset).array();
     }
 
     @Test void attachedPhotoIsPrivateAndSameFileReplaysWithoutExposingBytesInLists() throws Exception {

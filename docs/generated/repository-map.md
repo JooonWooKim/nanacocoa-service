@@ -19,9 +19,9 @@
 | `policy` | 14 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
 | `products` | 35 | 상품 목록과 이미지 저장 |
 | `recovery` | 13 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
-| `support` | 15 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
+| `support` | 16 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
 
-- 주요 Java 파일: 226
+- 주요 Java 파일: 227
 - 테스트 Java 파일: 50
 - Flyway 마이그레이션: 24
 - 정적 자원·페이지: 62

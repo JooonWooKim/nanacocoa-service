@@ -20,6 +20,7 @@
 - [x] 회귀 검증과 문서 검토
 
 ## 진행 상황
+- 2026-12-18: PR #146 검토 후 JPEG 방향 2~8을 픽셀에 적용했다. 기존 저장본에는 원본 방향 정보가 없어 소급 변경하지 않는다.
 - 2026-12-18: PR #88의 이미지 처리와 화면을 현행 기준에 맞춰 수정하고 MIME·서명 대조 및 실제 HTTP 검증을 추가했다.
 
 ## 명령과 증거
@@ -31,6 +32,8 @@
 | `./gradlew test --rerun-tasks` | PASS | 기존 319개와 새 4개, 실패·건너뜀 없음 |
 | `python3 -B -m unittest discover -s src/test/python` | PASS | 166개 |
 | `./gradlew -I <임시 설정> photoMysqlTest` | PASS | loopback 임시 MySQL 8.4.10의 별도 두 DB에서 고객센터 16개 검증 |
+| `./gradlew test --tests "*CustomerSupportIntegrationTest"` | PASS | PR #146 보완 후 16개. EXIF 1~8의 크기·모서리 배치와 메타데이터 제거 확인 |
+| `./gradlew test` | PASS | PR #146 보완 후 324개, 실패·건너뜀 없음 |
 
 ## 위험과 롤백
 구버전 앱은 첨부를 보여주지 못한다. 신규 접수를 중지하고 V24와 비공개 데이터를 유지한 채 호환 버전으로 복구한다.
