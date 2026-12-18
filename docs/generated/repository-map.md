@@ -17,12 +17,12 @@
 | `order` | 41 | 주문, 배송, 서버 가격 계산 |
 | `payment` | 37 | 승인, 취소, 락, 복구 |
 | `policy` | 14 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
-| `products` | 35 | 상품 목록과 이미지 저장 |
+| `products` | 36 | 상품 목록과 이미지 저장 |
 | `recovery` | 13 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
 | `support` | 16 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
 
-- 주요 Java 파일: 229
-- 테스트 Java 파일: 53
+- 주요 Java 파일: 230
+- 테스트 Java 파일: 54
 - Flyway 마이그레이션: 25
 - 정적 자원·페이지: 62
 
@@ -174,6 +174,7 @@ src/test/java/com/nanacocoa/server/policy/PolicyTestFixtures.java
 src/test/java/com/nanacocoa/server/policy/tools/PolicyReleaseCheckTest.java
 src/test/java/com/nanacocoa/server/products/ProductDiscoveryIntegrationTest.java
 src/test/java/com/nanacocoa/server/products/service/ProductsServiceTest.java
+src/test/java/com/nanacocoa/server/products/storage/LocalProductImageStorageTest.java
 src/test/java/com/nanacocoa/server/products/storage/S3ProductImageStorageTest.java
 src/test/java/com/nanacocoa/server/recovery/RecoveryIntegrationTest.java
 src/test/java/com/nanacocoa/server/recovery/config/RecoveryMailTest.java

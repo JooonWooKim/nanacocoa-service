@@ -9,6 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "product-image")
 public class ProductImageProperties {
 	private String storageMode = "mock";
+	private String localDir;
 	private String bucket;
 	private String publicBaseUrl;
 	private String region;

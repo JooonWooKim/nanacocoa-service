@@ -44,6 +44,7 @@
 4. 비식별 증거 ID와 담당 역할·확인 시각을 승인된 내부 기록에 연결한다. 운영 대상에 대한 여섯 항목을 사전점검에 제출하고, 배포 승인과 롤백 준비를 확인한 뒤 판매 공개 여부를 결정한다.
 
 ## 진행 상황
+- 2026-12-19: PR #149 기준 [Lightsail 단일 서버](../../runbooks/lightsail-4gb-deployment.md) 초기화, 2808 MiB 예산, local 이미지와 단계별 공개 절차를 브랜치에 추가했다. 실서버 초기화·TLS·백업 복원과 판매 승인은 별도다.
 - 2026-12-18: main `cee8d85` 기반 [운영 배포 런북](../../runbooks/production-deployment.md), TLS 오버레이와 배포·백업·복원 명령을 브랜치에서 구현했다. 합성 검사와 격리 MySQL 복원은 운영 후보의 인수 증거와 분리한다.
 
 - 2026-12-18: `db26ed9` 기반 미커밋 작업 트리에서 비회원 담기 후 가입 경로와 결제 SDK 로드 실패 처리를 보완했다. 주문서·배송지 기본 제출은 POST로 제한했다. 390px와 1280px에서 각각 9개 시나리오를 통과했다. 실결제 및 운영 증거는 포함하지 않는다.
@@ -61,6 +62,14 @@
 
 | 명령 | 상태 | 증거 |
 | --- | --- | --- |
+| `sh -n scripts/bootstrap-lightsail.sh` | PASS | 2026-12-19 구문 검사. 실제 호스트 변경 없음 |
+| `docker compose config --quiet` (운영 5개 파일) | PASS | 합성 입력, MySQL 8.4.10 격리 healthy, 버퍼 풀 512 MiB와 연결 50개 확인 |
+| `caddy validate` 및 컨테이너 HTTP 조회 | PASS | 2.10.2에서 x.jpg 200, 숨김 파일 및 목록 404 |
+| `docker build` | BLOCKED | 기본 빌드에서 Gradle 배포처 DNS 실패. 호스트 bootJar로 런타임 이미지 빌드와 Java 17 실행 확인 |
+| `./gradlew test` | PASS | Java 335개, 실패·건너뜀 0개. 로컬 저장소 설정·게시·삭제·경로 검증 포함 |
+| `./scripts/harness test-js` | PASS | 147개 |
+| `./scripts/harness test-python` | PASS | 173개 |
+| `java -jar` (격리 합성 환경) | PASS | 호스트 Java 17 local 모드와 컨테이너 MySQL·Redis 연결, health UP, 주문·결제 false, Redis 64 MiB noeviction. Docker VFS 공간 제약으로 4개 동시 컨테이너 인수는 보류 |
 | `node src/test/js/commerce-signup-browser.cjs` | PASS | 2026-12-18 합성 정책·PG, 72자 한글 가입, 기본 배송지, 같은 주문 결제 재개와 알림 확인 |
 | `python3 src/test/python/commerce_e2e_http.py` | PASS | 2026-12-18 기본 배송비 6개, 승인 거절·확인 중 복구·환불·재입고 |
 | `./scripts/harness mysql-quality` | PASS | 2026-12-18 MySQL 8.4.10 격리 91개, 실패·누락·skip 없음 |

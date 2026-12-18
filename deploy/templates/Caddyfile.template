@@ -3,7 +3,19 @@
 }
 
 {$APP_DOMAIN} {
-	reverse_proxy app:8080
+	handle_path /product-images/* {
+		root * /srv/product-images
+		@other not path_regexp ^/products/[0-9][0-9][0-9][0-9]/[0-9][0-9]/[a-zA-Z0-9_-]+[.](jpg|png|webp)$
+		respond @other 404
+		header Cache-Control "public, max-age=31536000, immutable"
+		header X-Content-Type-Options nosniff
+		file_server {
+			hide .*
+		}
+	}
+	handle {
+		reverse_proxy app:8080
+	}
 }
 
 http://127.0.0.1:8090 {

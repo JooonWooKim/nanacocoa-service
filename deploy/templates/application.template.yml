@@ -28,6 +28,7 @@ jwt:
 
 product-image:
   storage-mode: ${PRODUCT_IMAGE_STORAGE_MODE:mock}
+  local-dir: ${PRODUCT_IMAGE_LOCAL_DIR:}
   bucket: ${PRODUCT_IMAGE_BUCKET:}
   public-base-url: ${PRODUCT_IMAGE_PUBLIC_BASE_URL:}
   region: ${AWS_REGION:}

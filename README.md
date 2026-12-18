@@ -66,6 +66,10 @@ Spring Boot와 MySQL은 각각 호스트의 loopback 주소에만 바인딩되�
 
 `.env`는 Git에서 제외되며 커밋하면 안 됩니다. `docker compose` 실행 전에 초기화 스크립트를 한 번 실행해야 합니다.
 
+[Lightsail 4GB 운영 절차](docs/runbooks/lightsail-4gb-deployment.md)는 단일 서버에서
+`PRODUCT_IMAGE_STORAGE_MODE=local`로 상품 이미지를 호스트에 보관하고 Caddy로 제공합니다.
+기본 개발 설정은 mock이며 파일을 저장하지 않습니다.
+
 S3를 사용하는 경우 `PRODUCT_IMAGE_STORAGE_MODE=s3`로 변경하고 버킷, 리전,
 공개 URL 및 AWS 자격 증명을 입력합니다. 기본 실행에서는 실제 결제와 자동
 복구가 꺼져 있습니다. 운영에서 활성화할 때 필요한 프로필, Toss 라이브 키와
