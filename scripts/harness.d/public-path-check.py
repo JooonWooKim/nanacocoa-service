@@ -263,6 +263,7 @@ def result(check_id, status, reason, observed=None):
 
 
 def run_checks(target, expected):
+    signal.signal(signal.SIGALRM, deadline)
     probes = [
         ("HEALTH", "/actuator/health", check_health),
         ("PRODUCT_CATEGORIES", "/api/products/categories", check_categories),
@@ -288,16 +289,19 @@ def run_checks(target, expected):
     return checks
 
 
+def summarize(checks):
+    statuses = {check["status"] for check in checks}
+    return next((item for item in (("FAIL", 1), ("BLOCKED", 2)) if item[0] in statuses), ("PASS", 0))
+
+
 def main(args):
     try:
         target, expected = parse_arguments(args)
     except CheckIssue as issue:
         checks = [result("INPUT", issue.status, issue.reason)]
     else:
-        signal.signal(signal.SIGALRM, deadline)
         checks = run_checks(target, expected)
-    statuses = {check["status"] for check in checks}
-    status, code = next((item for item in (("FAIL", 1), ("BLOCKED", 2)) if item[0] in statuses), ("PASS", 0))
+    status, code = summarize(checks)
     print(json.dumps({"schemaVersion": 1, "result": status, "exitCode": code, "checks": checks}, separators=(",", ":")))
     return code
 

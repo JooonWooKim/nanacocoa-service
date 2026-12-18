@@ -5,6 +5,10 @@ import unittest
 from pathlib import Path
 
 from test_payment_acceptance_check import AMOUNT, ORDER, manifest as payment_manifest
+from test_public_path_check import (
+    MARKER as PUBLIC_MARKER,
+    ORDER_INTAKE, PATHS, PAYMENT_STATUS, POLICIES, PRODUCT, PublicPathFixture,
+)
 from test_release_preflight import COMMAND, COMMIT, IDS, manifest as release_manifest
 from test_shipping_acceptance_check import manifest as shipping_manifest
 
@@ -25,7 +29,7 @@ def bundle():
     return {"preflight": release_manifest(), "payment": payment, "shipping": shipping}
 
 
-class FirstSalePreflightTest(unittest.TestCase):
+class FirstSalePreflightTest(PublicPathFixture, unittest.TestCase):
     def invoke(self, documents, code, *, candidate=COMMIT, target=TARGET, extra=()):
         with tempfile.TemporaryDirectory() as temporary:
             args = [str(COMMAND), "first-sale-preflight"]
@@ -38,11 +42,13 @@ class FirstSalePreflightTest(unittest.TestCase):
                 args.extend(["--candidate", candidate])
             if target is not None:
                 args.extend(["--target", target])
-            result = subprocess.run([*args, *extra], capture_output=True, text=True, timeout=5)
+            result = subprocess.run([*args, *extra], capture_output=True, text=True, timeout=45)
         self.assertEqual(result.stderr, "")
         for value in (MARKER, temporary, COMMIT, OTHER_COMMIT, TARGET, OTHER_TARGET, ORDER, OTHER_ORDER,
-                      str(AMOUNT), "release-operator", "13:00:00", "ev-0000000000000001", BASELINE_ID):
+                      str(AMOUNT), "release-operator", "13:00:00", "ev-0000000000000001", BASELINE_ID, PUBLIC_MARKER):
             self.assertNotIn(value, result.stdout)
+        if hasattr(self, "origin"):
+            self.assertNotIn(self.origin, result.stdout)
         self.assertEqual(result.returncode, code, result.stdout)
         report = json.loads(result.stdout)
         self.assertEqual(set(report), {"schemaVersion", "result", "exitCode", "checks"})
@@ -166,6 +172,62 @@ class FirstSalePreflightTest(unittest.TestCase):
         for flag in ("--unknown", "--candidate"):
             with self.subTest(flag=flag):
                 self.assertEqual(self.invoke({}, 1, extra=(flag, MARKER))["INPUT"], ("FAIL", "INVALID_ARGUMENTS"))
+
+    def public_options(self):
+        return ("--public-origin", self.origin, "--public-product-id", "42", "--public-policy-revision", "4")
+
+    def test_live_public_paths_pass_with_seven_anonymous_reads(self):
+        self.start_public_site()
+        checks = self.invoke(bundle(), 0, extra=self.public_options())
+        self.assertEqual(checks["PUBLIC_PATH"], ("PASS", "CHECKS_SATISFIED"))
+        self.assertEqual(self.requests, [("GET", path, None, None) for path in [*PATHS, ORDER_INTAKE, PAYMENT_STATUS]])
+        self.assertEqual(sum(key.startswith("PUBLIC_PATH_") for key in checks), 7)
+
+    def test_partial_and_invalid_public_inputs_do_not_make_requests(self):
+        self.start_public_site()
+        self.assertNotIn("PUBLIC_PATH", self.invoke(bundle(), 0))
+        checks = self.invoke(bundle(), 2, extra=self.public_options()[:-2])
+        self.assertEqual(checks["PUBLIC_PATH"], ("BLOCKED", "EXPECTATIONS_MISSING"))
+        for args, reason in (
+            ((*self.public_options()[:-1], "0"), "INVALID_EXPECTATION"),
+            (("--public-product-id", "not-a-number"), "INVALID_EXPECTATION"),
+            (("--public-origin", self.origin + "/private"), "INVALID_ORIGIN"),
+            (("--public-origin", "http://public.example.test"), "HTTPS_REQUIRED"),
+        ):
+            with self.subTest(reason=reason):
+                checks = self.invoke(bundle(), 1, extra=args)
+                self.assertEqual(checks["PUBLIC_PATH"], ("FAIL", reason))
+        self.assertEqual(self.requests, [])
+
+    def test_sale_signup_intake_and_payment_mismatches_fail_with_missing_evidence(self):
+        self.start_public_site()
+        self.reply(PRODUCT, {"data": {**self.product, "availability": "SOLD_OUT"}})
+        self.reply(POLICIES, {"data": {**self.policy, "signupReady": False}})
+        self.reply(ORDER_INTAKE, {"data": {"acceptingNewOrders": False}})
+        self.reply(PAYMENT_STATUS, {"data": {"paymentConfigured": False}})
+        documents = bundle()
+        del documents["shipping"]
+        checks = self.invoke(documents, 1, extra=self.public_options())
+        self.assertEqual(checks["SHIPPING_INPUT"], ("BLOCKED", "MISSING_INPUT"))
+        self.assertEqual(checks["PUBLIC_PATH"], ("FAIL", "CHECKS_FAILED"))
+        self.assertEqual(checks["PUBLIC_PATH_PRODUCT_DETAIL"], ("FAIL", "AVAILABILITY_MISMATCH"))
+        self.assertEqual(checks["PUBLIC_PATH_POLICY_CATALOG"], ("FAIL", "SIGNUP_STATE_MISMATCH"))
+        self.assertEqual(checks["PUBLIC_PATH_ORDER_INTAKE"], ("FAIL", "ORDER_INTAKE_STATE_MISMATCH"))
+        self.assertEqual(checks["PUBLIC_PATH_PAYMENT_CONFIGURATION"], ("FAIL", "PAYMENT_CONFIGURATION_MISMATCH"))
+        checks = self.invoke(documents, 1, extra=(*self.public_options()[:-1], "5"))
+        self.assertEqual(checks["PUBLIC_PATH_POLICY_CATALOG"], ("FAIL", "POLICY_REVISION_MISMATCH"))
+
+    def test_public_http_block_composes_with_evidence_failure(self):
+        self.start_public_site()
+        self.reply(PAYMENT_STATUS, {}, code=503)
+        documents = bundle()
+        checks = self.invoke(documents, 2, extra=self.public_options())
+        self.assertEqual(checks["PUBLIC_PATH"], ("BLOCKED", "CHECKS_INCOMPLETE"))
+        self.assertEqual(checks["PUBLIC_PATH_PAYMENT_CONFIGURATION"], ("BLOCKED", "TEMPORARILY_UNAVAILABLE"))
+        documents["shipping"]["buyer"]["shipmentNoticeLinked"] = False
+        checks = self.invoke(documents, 1, extra=self.public_options())
+        self.assertEqual(checks["SHIPPING_NOTICE"], ("FAIL", "SHIPMENT_NOTICE_MISMATCH"))
+        self.assertEqual(checks["PUBLIC_PATH"], ("BLOCKED", "CHECKS_INCOMPLETE"))
 
 
 if __name__ == "__main__":

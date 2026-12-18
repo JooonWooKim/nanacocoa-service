@@ -37,7 +37,8 @@ usage() {
                     첫 판매 출고·배송 정보 및 구매자 출고 알림을 대조합니다
   first-sale-preflight --preflight <파일> --payment <파일> --shipping <파일>
                     --candidate <전체 커밋 SHA> --target <별칭>
-                    같은 첫 판매 주문의 결제·배송과 운영 사전점검을 종합합니다
+                    [--public-origin <원점> --public-product-id <번호> --public-policy-revision <정수>]
+                    결제·배송 증거와 운영 사전점검을 종합하고 선택한 공개 경로를 확인합니다
   release-rehearsal --candidate <전체 커밋 SHA>
                     후보 격리 기동·재시작·DB 복원 증거를 생성합니다
   release-rollback --previous <이전 SHA> --candidate <후보 SHA>
