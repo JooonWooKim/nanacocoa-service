@@ -9,6 +9,7 @@ config_files() {
 Dockerfile.template|Dockerfile
 dockerignore|.dockerignore
 compose.template.yml|compose.yaml
+Caddyfile.template|deploy/Caddyfile
 application.template.yml|src/main/resources/application.yml
 application-test.template.yml|src/test/resources/application-test.yml
 env.example|.env.example

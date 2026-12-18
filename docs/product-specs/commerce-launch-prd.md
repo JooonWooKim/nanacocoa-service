@@ -3,8 +3,8 @@
 | 항목 | 내용 |
 | --- | --- |
 | 상태 | 기술 개발·검증 우선 · 판매자 운영 기준 협의는 후순위 대기(실제 출시 전 필수) |
-| 마이페이지 점검 | [마이페이지 PRD](../design-docs/PRD.md)의 긴 비밀번호 저장, 동의값, 폼과 메뉴 수정은 PR #143으로 반영했다. 회원별 본인 확인 제한(V23) 및 [이메일 복구](account-recovery-prd.md)의 PBKDF2 적용은 작업 브랜치에서 구현하고 Java 319개와 JS 141개 통과를 확인했다. 병합 전이며 배포 전 MySQL 이행과 전체 인스턴스 전환, 브라우저 복원을 확인한다. |
-| 기준일 | 2026-12-18 확인한 원격 `main` `c22c4037aa0878912fab25eadc5171616d15a45e` · [PR #143](https://github.com/JooonWooKim/nanacocoa-service/pull/143) 병합 |
+| 마이페이지 점검 | [마이페이지](../design-docs/PRD.md)와 [복구](account-recovery-prd.md)의 회원별 실패 제한 및 PBKDF2 통일은 PR #144로 반영했다. 실제 MySQL 이행과 브라우저 복원은 배포 전에 확인한다. |
+| 기준일 | 2026-12-18 원격 main `cee8d85663e94ac5fd5c47456407628cc862531f` · [PR #144](https://github.com/JooonWooKim/nanacocoa-service/pull/144) 병합 |
 | 대상 | 구매 회원, 배송·환불 운영자, 출시 승인 담당자 |
 | 배송 운영 UI 기준 | [이슈 #79](https://github.com/JooonWooKim/nanacocoa-service/issues/79) · [PR #81](https://github.com/JooonWooKim/nanacocoa-service/pull/81)로 `main` 반영 (`e377995`) |
 | FAQ UI 기준 | [이슈 #75](https://github.com/JooonWooKim/nanacocoa-service/issues/75) · [PR #76](https://github.com/JooonWooKim/nanacocoa-service/pull/76)로 `main` 반영 (`bcf77f1`) |
@@ -17,6 +17,7 @@
 
 | ID | 우선순위 | 기능 | main 반영 상태 | 남은 출시 작업 |
 | --- | --- | --- | --- | --- |
+| OPS-DEPLOY | P0 운영 준비 | [HTTPS 배포·DB 복구](../runbooks/production-deployment.md) | 브랜치 구현, main 반영 대기. Compose 병합·Caddy 설정·격리 MySQL 복원·스크립트 검증 완료 | 서버·DNS·키·정책 승인, 후보별 리허설과 [운영 인수](production-release-preflight-prd.md) |
 | P0-E2E | 구현된 기술 시나리오 검증 완료 | [구매·환불·재입고 종단 검증](p0-commerce-e2e-prd.md) | [이슈 #32](https://github.com/JooonWooKim/nanacocoa-service/issues/32), main `afc8cc2` 기준 `feature/32` 구현을 [PR #33](https://github.com/JooonWooKim/nanacocoa-service/pull/33)로 main 반영 완료 (`3ed0c59`). PRD 12개 시나리오에 Java/JS·HTTP·Safari 증거 연결. 확인창 취소/수락·전체 배송/반품·환불 복구 PASS | 운영 정책 승인·실데이터·배포 대상 인수는 별도 |
 | OPS-HEALTH | main 반영 완료 / 운영 확인 잔여 | [상태 확인 계약 정비](health-check-prd.md) | [이슈 #30](https://github.com/JooonWooKim/nanacocoa-service/issues/30), main `de5c595` 기준 `feature/30` 로컬 구현. Actuator 정합화·실제 HTTP 4개·전체 엄격 191개 PASS 후 health 실패 기준선 제거. PR #31로 main 반영 완료 | 환경 smoke와 다른 기술부채는 별도 |
 | OPS-RELEASE-READINESS | P0 · main 반영 완료 | [배포 검증 재현성과 PR 품질 검사](release-readiness-prd.md) | [이슈 #50](https://github.com/JooonWooKim/nanacocoa-service/issues/50) · 공용 설정과 격리 Compose 검증 완료. [PR #51](https://github.com/JooonWooKim/nanacocoa-service/pull/51) 병합 후 [main 품질 검사](https://github.com/JooonWooKim/nanacocoa-service/actions/runs/45515506630) 통과 | 실제 운영 배포 대상 인수 |

@@ -23,6 +23,7 @@
 - [기술부채 추적기](exec-plans/tech-debt-tracker.md)
 
 ## 운영 절차
+- [운영 HTTPS 배포와 DB 복구](runbooks/production-deployment.md)
 
 - [로컬 개발](runbooks/local-development.md)
 - [테스트](runbooks/testing.md)
