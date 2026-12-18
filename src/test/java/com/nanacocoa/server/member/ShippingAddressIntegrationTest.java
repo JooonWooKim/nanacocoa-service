@@ -66,7 +66,7 @@ class ShippingAddressIntegrationTest {
     UserDetailsImpl identity() {
         var member = Member.builder().email(UUID.randomUUID()+"@example.test").name("가상 회원")
             .password("encoded").address("기존 가상 프로필 주소").phoneNumber("010-0000-0000").build();
-        member = members.saveAndFlush(member); return new UserDetailsImpl(member, member.getEmail());
+        member = members.saveAndFlush(member); return new UserDetailsImpl(member.getId(), member.getEmail(), member.getAuthenticationGeneration());
     }
     Details details(String label) { return new Details(label,"가상 수령인","010-0000-0000","12345","가상 기본 주소","가상 상세"); }
     String key() { return UUID.randomUUID().toString(); }
@@ -83,7 +83,8 @@ class ShippingAddressIntegrationTest {
         assertThat(service.list(buyer).items()).isEmpty();
         var created = create("집"); var row = created.items().get(0);assertThat(row.defaultAddress()).isTrue();
         var updated = service.update(row.id(),new Update(details("수정"),row.version(),created.revision()),null,buyer);
-        var relogin = new UserDetailsImpl(members.findByEmail(buyer.getUsername()).orElseThrow(),buyer.getUsername());
+        var current = members.findByEmail(buyer.getUsername()).orElseThrow();
+        var relogin = new UserDetailsImpl(current.getId(), buyer.getUsername(), current.getAuthenticationGeneration());
         assertThat(service.list(relogin).items().get(0).label()).isEqualTo("수정");
         assertThat(members.findByEmail(buyer.getUsername()).orElseThrow().getAddress()).isEqualTo("기존 가상 프로필 주소");
         row = updated.items().get(0);assertThat(service.delete(row.id(),row.version(),updated.revision(),null,buyer).items()).isEmpty();

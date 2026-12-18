@@ -1,13 +1,13 @@
 package com.nanacocoa.server.common.session;
 
 import com.nanacocoa.server.common.userdetails.UserDetailsImpl;
-import com.nanacocoa.server.common.userdetails.UserDetailsServiceImpl;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.AllArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.stereotype.Service;
 
@@ -20,7 +20,7 @@ public class SessionLoginService implements LoginService{
 	private final HttpServletRequest request;
 	private final HttpSessionCsrfTokenRepository csrfTokens;
 	private final ProfileVerificationSession verificationSession;
-	private final UserDetailsServiceImpl userDetailsService;
+	private final UserDetailsService userDetailsService;
 
 	@Override
 	public void login(String email) {

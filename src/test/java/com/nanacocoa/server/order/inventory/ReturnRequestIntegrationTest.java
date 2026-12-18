@@ -90,7 +90,7 @@ class ReturnRequestIntegrationTest {
     UserDetailsImpl identity(boolean isAdmin) {
         var member = Member.builder().email(UUID.randomUUID()+"@example.test").name("가상 회원").password("encoded").build();
         member.setAdmin(isAdmin); member = members.saveAndFlush(member);
-        return new UserDetailsImpl(member, member.getEmail());
+        return new UserDetailsImpl(member.getId(), member.getEmail(), member.getAuthenticationGeneration());
     }
     Paid paid() {
         var product = Products.builder().name("return-"+UUID.randomUUID()).price(41000L)

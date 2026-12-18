@@ -5,6 +5,10 @@
 ## 경계
 
 - 세션 인증은 HTTP 세션에 저장된 Spring Security context로 설정합니다.
+- 로그인 principal은 회원 ID·이메일·인증 세대만 보존합니다. 회원 엔티티와 암호 해시,
+  관리자 권한을 principal에 저장하지 않습니다. `SessionGenerationFilter`는 기존처럼
+  `AuthenticationGenerationService`를 통해 현재 DB 세대를 대조합니다. 회원 ID나 세대가
+  없거나 일치하지 않으면 세션을 폐기하고, 조회 장애 시 요청을 거부합니다.
 - Service·Facade는 principal이 없으면 거부하고, 인가가 바뀔 수 있는 곳에서는
   현재 회원 상태를 다시 조회합니다.
 - 정적·인증·상품 route, GET 정책 조회와 Actuator health·info는 명시적으로 허용하며 나머지

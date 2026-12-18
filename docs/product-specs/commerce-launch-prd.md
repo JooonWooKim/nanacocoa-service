@@ -4,7 +4,7 @@
 | --- | --- |
 | 상태 | 기술 개발·검증 우선 · 판매자 운영 기준 협의는 후순위 대기(실제 출시 전 필수) |
 | 마이페이지 점검 | [마이페이지](../design-docs/PRD.md)와 [복구](account-recovery-prd.md)의 회원별 실패 제한 및 PBKDF2 통일은 PR #144로 반영했다. 실제 MySQL 이행과 브라우저 복원은 배포 전에 확인한다. |
-| 기준일 | 2026-12-18 원격 main `32ccb3f710f933222a77ca4b8d38bd2f83f591f1` · [PR #146](https://github.com/JooonWooKim/nanacocoa-service/pull/146) 병합 |
+| 기준일 | 2026-12-18 원격 main `5b940d0dc0e9aa976fa2f6a1bfbfc2db0c9c0e89` · [PR #147](https://github.com/JooonWooKim/nanacocoa-service/pull/147) 병합 |
 | 대상 | 구매 회원, 배송·환불 운영자, 출시 승인 담당자 |
 | 배송 운영 UI 기준 | [이슈 #79](https://github.com/JooonWooKim/nanacocoa-service/issues/79) · [PR #81](https://github.com/JooonWooKim/nanacocoa-service/pull/81)로 `main` 반영 (`e377995`) |
 | FAQ UI 기준 | [이슈 #75](https://github.com/JooonWooKim/nanacocoa-service/issues/75) · [PR #76](https://github.com/JooonWooKim/nanacocoa-service/pull/76)로 `main` 반영 (`bcf77f1`) |
@@ -86,7 +86,7 @@
 5. [주문·결제 장애 추적](order-payment-observability-prd.md)은 [PR #58](https://github.com/JooonWooKim/nanacocoa-service/pull/58)로 main에 반영됐다. 요청 번호로 해당 기록을 찾고, 관련 코드·절차와 권장 검사를 해결 자료로 묶는다. 운영 담당자 인수를 이어서 추적한다. [Slack 장애 접수와 해결 자료 회신](slack-incident-intake-prd.md)은 [PR #60](https://github.com/JooonWooKim/nanacocoa-service/pull/60)로 main에 반영됐다. [주문·결제 AI 장애 분석](incident-analysis-prd.md)은 [PR #62](https://github.com/JooonWooKim/nanacocoa-service/pull/62)로 모의 구현이 main에 반영됐다. [장애 분석 실제 모델 파일럿](incident-analysis-live-pilot-prd.md)은 [PR #64](https://github.com/JooonWooKim/nanacocoa-service/pull/64)로 main에 반영됐다. 전용 프로젝트에서 합성 실제 호출을 인수한다. [장애 자료 실제 Slack 회신 파일럿](slack-incident-reply-pilot-prd.md)은 `feature/65`에 구현했다. 실제 테스트 스레드 인수와 Slack 이벤트 수신은 후속으로 추적한다.
 6. [배포 후보 격리 리허설](release-rehearsal-prd.md)은 [PR #68](https://github.com/JooonWooKim/nanacocoa-service/pull/68)로 main에 반영됐다. 출시 후보가 확정되면 해당 SHA의 `REHEARSAL` 행을 발급해 운영 배포 사전점검에 넣는다.
    [증거 수집 명령](release-evidence-prd.md)은 같은 후보의 GitHub `QUALITY` 행을 대조해 이 입력을 생성한다. [병합 후 Quality 실행](https://github.com/JooonWooKim/nanacocoa-service/actions/runs/45945499074)의 아티팩트를 내려받아 BASELINED 보존을 확인했다.
-   [CI 계약](../runbooks/ci.md)의 JavaScript·Python 잡 추가는 작업 브랜치에서 로컬 검증했다. 병합 후 같은 main 실행 시도에서 네 잡의 성공과 증거 수집을 확인한다.
+   [CI 계약](../runbooks/ci.md)의 JavaScript·Python 잡은 PR #147로 main에 반영됐다. 같은 main 실행 시도에서 네 잡의 성공과 증거 수집을 확인한다.
    [롤백 리허설](release-rollback-prd.md)은 후보 이행 전후의 결제 키·멱등성 정보 보존을 확인하고, 이전 버전 앱으로 복원된 주문을 읽어 배포 승인 검토에 필요한 기술 증거를 남긴다.
 7. [첫 판매 정책 초안과 승인표](mvp-seller-policy-draft.md)의 판매자 정보, 가입 동의, 배송비·출고·취소·반품·환불 조건을 우선 확인한다. [정책·배송비 사전검사](first-sale-policy-shipping-check-prd.md)를 승인 원문과 실효 설정으로 실행하고, [공개 경로 점검](first-sale-public-path-check-prd.md)으로 배포 대상의 판매·가입 상태를 대조한다. 실재고와 결제 설정을 인수한 뒤 승인된 제한 실구매의 [결제·전체 환불 증거](first-sale-payment-acceptance-check-prd.md)와 [출고·배송 안내 증거](first-sale-shipping-acceptance-check-prd.md)를 확보한다. 같은 후보에서 [첫 판매 통합 인수 사전점검](first-sale-integrated-preflight-prd.md)을 실행한다.
 8. [이슈 #85](https://github.com/JooonWooKim/nanacocoa-service/issues/85)의 FAQ 초안 편집과 미리보기는 [PR #86](https://github.com/JooonWooKim/nanacocoa-service/pull/86)로 main에 반영됐다. 검토용 파일을 내보낼 수 있고, 공개 FAQ는 검토 후 배포한 카탈로그를 계속 사용한다. 운영 인수는 남아 있다.

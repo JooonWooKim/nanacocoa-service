@@ -11,8 +11,8 @@
 | 영역 | Java 파일 | 주요 역할 |
 | --- | ---: | --- |
 | `cart` | 14 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
-| `common` | 16 | 공통 응답, 오류, 보안, 세션, 사용자 상세 |
-| `member` | 26 | 식별, 회원가입, 로그인, 세션 |
+| `common` | 15 | 공통 응답, 오류, 보안, 세션, 사용자 상세 |
+| `member` | 27 | 식별, 회원가입, 로그인, 세션 |
 | `notification` | 14 | 주문 상태 알림, 읽음, 운영자 재시도 |
 | `order` | 41 | 주문, 배송, 서버 가격 계산 |
 | `payment` | 37 | 승인, 취소, 락, 복구 |
@@ -22,7 +22,7 @@
 | `support` | 16 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
 
 - 주요 Java 파일: 227
-- 테스트 Java 파일: 50
+- 테스트 Java 파일: 51
 - Flyway 마이그레이션: 24
 - 정적 자원·페이지: 62
 
@@ -138,6 +138,7 @@ src/test/java/com/nanacocoa/server/member/MemberApiIntegrationTest.java
 src/test/java/com/nanacocoa/server/member/MemberConcurrencyIntegrationTest.java
 src/test/java/com/nanacocoa/server/member/ShippingAddressIntegrationTest.java
 src/test/java/com/nanacocoa/server/member/service/MemberServiceTest.java
+src/test/java/com/nanacocoa/server/member/service/UserDetailsServiceImplTest.java
 src/test/java/com/nanacocoa/server/migration/CustomerSupportMigrationTest.java
 src/test/java/com/nanacocoa/server/migration/FilePolicyConsentMigrationTest.java
 src/test/java/com/nanacocoa/server/migration/FlywayMigrationTest.java

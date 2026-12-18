@@ -178,7 +178,7 @@ class MemberServiceTest {
                             ModelAndViewContainer container,
                             NativeWebRequest request,
                             WebDataBinderFactory factory) {
-                        return new UserDetailsImpl(member, member.getEmail());
+                        return new UserDetailsImpl(member.getId(), member.getEmail(), member.getAuthenticationGeneration());
                     }
                 }).build();
         String[] paths = {"/api/members/me", "/api/members/me/password"};

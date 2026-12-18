@@ -62,7 +62,7 @@ class ProductsServiceTest {
 				.password("encoded-password")
 				.build();
 		admin.setAdmin(true);
-		adminUser = new UserDetailsImpl(admin, admin.getEmail());
+		adminUser = new UserDetailsImpl(admin.getId(), admin.getEmail(), admin.getAuthenticationGeneration());
 		when(memberRepository.findByEmail(admin.getEmail())).thenReturn(Optional.of(admin));
 	}
 

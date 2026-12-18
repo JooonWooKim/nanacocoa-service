@@ -1,7 +1,7 @@
 package com.nanacocoa.server.common.userdetails;
 
-import com.nanacocoa.server.member.entity.Member;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
@@ -9,20 +9,12 @@ import java.util.Collection;
 import java.util.List;
 
 @Getter
-public class UserDetailsImpl implements UserDetails {
+@RequiredArgsConstructor
+public final class UserDetailsImpl implements UserDetails {
 
-	private final Member member;
+	private final Long memberId;
 	private final String email;
-
 	private final Long authenticationGeneration;
-
-	public UserDetailsImpl(Member member, String email) {
-		this.member = member;
-		this.email = email;
-		this.authenticationGeneration = member == null ? null : member.getAuthenticationGeneration();
-	}
-
-	public Long getMemberId() { return member == null ? null : member.getId(); }
 
 	@Override
 	public Collection<? extends GrantedAuthority> getAuthorities() {

@@ -66,7 +66,7 @@ class PaymentFacadeTest {
 				.name("구매자")
 				.password("encoded")
 				.build();
-		userDetails = new UserDetailsImpl(member, member.getEmail());
+		userDetails = new UserDetailsImpl(member.getId(), member.getEmail(), member.getAuthenticationGeneration());
 		request = new ConfirmPaymentRequest("payment-key", "NC_order-123", 38000L);
 		lenient().when(fingerprintService.approval(userDetails.getUsername(), request)).thenReturn("fingerprint");
 	}

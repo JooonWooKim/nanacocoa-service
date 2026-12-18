@@ -88,7 +88,7 @@ class CustomerSupportIntegrationTest {
         member.setAdmin(admin);
         return members.saveAndFlush(member);
     }
-    UserDetailsImpl user(Member m) { return new UserDetailsImpl(m, m.getEmail()); }
+    UserDetailsImpl user(Member m) { return new UserDetailsImpl(m.getId(), m.getEmail(), m.getAuthenticationGeneration()); }
     String key() { return UUID.randomUUID().toString(); }
     MockHttpSession login(Member m) throws Exception {
         return (MockHttpSession)mvc.perform(post("/api/auth/login").with(csrf(mvc))

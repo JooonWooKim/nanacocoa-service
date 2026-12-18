@@ -34,7 +34,7 @@
 ```
 
 NC-TEST-001은 feature/30에서 해소했으며 엄격 테스트 191개 실패·skip 0개를 확인했습니다.
-main 반영은 별도이며, check에 남은 아키텍처·보안 BASELINED를 제품 테스트 실패와 구분합니다.
+현재 `architecture`는 PASS이며, `check`의 보안 BASELINED는 검토한 NC-DATA-001 한 건입니다.
 
 ## 전체 로컬 스택
 
