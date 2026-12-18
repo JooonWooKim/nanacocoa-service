@@ -375,13 +375,15 @@
   gap: 10px;
 }
 
-.checkout-intake:not([hidden]) {
+.checkout-intake:not([hidden]),
+.checkout-payment-status:not([hidden]) {
   display: grid;
   justify-items: start;
   gap: 8px;
 }
 
-.checkout-intake button {
+.checkout-intake button,
+.checkout-payment-status button {
   padding-inline: 14px;
 }
 
