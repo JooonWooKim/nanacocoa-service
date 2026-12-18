@@ -2,7 +2,7 @@
 
 상태: 2026-11-20 상태 확인 계약 정비 검증
 
-최신 추가: 2026-11-22 feature/38 복구 검증은 전체 Java 237개(기존 218개 + 신규 19개),
+2026-11-22 feature/38 복구 검증은 전체 Java 237개(기존 218개 + 신규 19개),
 실패·오류·skip 0개다. 기존 발견 ID를 보존하고 실패 기준선·구조/보안 예외를 완화하지 않았다.
 [복구 운영·검증](account-recovery.md)의 H2/격리 MySQL 8.4·SMTP·JS·HTTP·브라우저와
 실제 Java 프로세스 재시작 증거는 [복구 PRD](../product-specs/account-recovery-prd.md)에 연결한다.
@@ -11,12 +11,18 @@
 
 | 명령 | 의미 |
 | --- | --- |
+| `./scripts/harness test-js` | Node.js 내장 테스트 실행기로 src/test/js의 `*.test.cjs` 전체 실행 |
+| `./scripts/harness test-python` | Python unittest로 src/test/python의 `test*.py` 자동 발견 및 실행 |
 | `./scripts/harness test-unit` | 주문·결제·상품 집중 테스트 패키지 |
 | `./scripts/harness test-integration` | 애플리케이션과 마이그레이션 통합 엄격 테스트 |
 | `./scripts/harness test` | 전체 Gradle 엄격 테스트 |
 | `./scripts/harness test-baseline` | 정확한 알려진 실패 래칫이 있는 전체 테스트 |
 | `./scripts/harness eval` | 현재 Gradle XML을 위험 중심으로 평가 |
 | `./scripts/harness check` | 로컬 CI 계약 |
+
+두 명령은 추가 인자를 받지 않으며 저장소 루트에서 실행한 테스트의 종료 코드를 반환합니다.
+`check`만 실행하면 두 전체 모음이 검증되지 않습니다. [CI 계약](ci.md)의 고정 런타임으로 각각 실행하세요.
+Python의 Compose 병합 테스트는 Docker Compose가 없으면 건너뜁니다. 별도 서버가 필요한 `*_http.py` 시나리오는 자동 발견 대상에서 제외됩니다.
 
 ## 상태 용어
 

@@ -15,6 +15,8 @@ usage() {
   bootstrap         안전한 로컬 환경 준비 단계를 안내합니다
   check             기준선 래칫이 있는 로컬·CI 품질 계약을 실행합니다
   test              전체 Gradle 테스트를 엄격하게 실행합니다
+  test-js           Node.js로 JavaScript 단위 테스트를 실행합니다
+  test-python       Python 단위 테스트를 자동으로 찾아 실행합니다
   test-unit         집중 단위·Service 테스트를 실행합니다
   test-integration  애플리케이션·마이그레이션 통합 테스트를 엄격하게 실행합니다
   mysql-quality     격리 MySQL에서 이행·주문·재고·결제를 검증합니다
@@ -150,6 +152,17 @@ case "$command" in
 	test)
 		cd "$SCRIPT_DIR/.."
 		exec ./gradlew test "$@"
+		;;
+	test-js|test-python)
+		if [ "$#" -ne 0 ]; then
+			echo "FAIL: $command 명령은 인자를 받지 않습니다" >&2
+			exit 64
+		fi
+		cd "$SCRIPT_DIR/.."
+		if [ "$command" = test-js ]; then
+			exec node --test src/test/js/*.test.cjs
+		fi
+		exec python3 -B -m unittest discover -s src/test/python
 		;;
 	test-unit)
 		cd "$SCRIPT_DIR/.."

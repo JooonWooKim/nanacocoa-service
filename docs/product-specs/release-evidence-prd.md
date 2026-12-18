@@ -11,7 +11,7 @@
 
 | 작업 항목 | 구현 범위 | 인수 기준 |
 | --- | --- | --- |
-| GitHub Quality 조회 | 실행 번호로 저장소·워크플로·main push·후보 SHA와 현재 실행 시도의 작업을 읽는다 | 같은 시도의 Harness check와 MySQL 8.4 quality가 완료·성공해야 품질 통과 판단을 진행한다. 불일치 입력은 거부하고, 실행 중·취소·작업 누락은 BLOCKED로 남긴다. 명시적 검사 실패는 FAIL이다. |
+| GitHub Quality 조회 | 실행 번호로 저장소·워크플로·main push·후보 SHA와 현재 실행 시도의 작업을 읽는다 | 같은 시도의 Harness check, MySQL 8.4 quality, JavaScript 단위 테스트, Python 단위 테스트가 모두 완료·성공해야 품질 통과 판단을 진행한다. 불일치 입력은 거부하고, 실행 중·취소·작업 누락은 BLOCKED로 남긴다. 명시적 검사 실패는 FAIL이다. |
 | 비식별 품질 요약 | main Quality의 성공한 Harness 작업에서 SHA·실행 번호·시도·PASS 또는 BASELINED만 게시한다 | 필수 검사 누락과 허용되지 않는 상태를 거부한다. 아티팩트 부재·만료는 BLOCKED, 증거 내용 불일치는 입력 오류다. 기준선 승인은 운영 담당자가 추가한다. |
 | 사전점검 입력 | 로컬 리허설 결과 전체를 읽고 기존 매니페스트에 QUALITY와 REHEARSAL을 담는다 | 리허설 상태·SHA·환경·실행 단계를 대조한다. 운영 점검은 기존 `release-preflight`에서 누락 상태로 확인된다. |
 

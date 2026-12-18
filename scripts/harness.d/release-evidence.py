@@ -25,7 +25,7 @@ GATES = {
     "entropy", "smoke", "test-baseline", "eval", "git-diff-check", "workspace-stability",
 }
 OPTIONAL = {"doctor", "smoke"}
-JOB_NAMES = {"Harness check", "MySQL 8.4 quality"}
+JOB_NAMES = {"Harness check", "MySQL 8.4 quality", "JavaScript 단위 테스트", "Python 단위 테스트"}
 FAILED = {"failure", "timed_out", "action_required", "startup_failure"}
 REHEARSAL_STAGES = [
     "candidate-commit", "candidate-image", "stack-health", "flyway-jpa", "safe-defaults",
