@@ -191,6 +191,8 @@ echo "$HEALTH"
                 return json.loads(result.stdout)
 
         base = model()
+        self.assertEqual(base["services"]["app"]["environment"]["SHIPPING_FREESHIPPINGTHRESHOLDWON"], "")
+        env.update(SHIPPING_FLATFEEWON="3000", SHIPPING_FREE_THRESHOLD_WON="100000")
         self.assertNotIn("SERVER_SERVLET_SESSION_COOKIE_SECURE", base["services"]["app"]["environment"])
         for name in ("shipping-carriers", "return-policy", "tls-proxy"):
             cmd.extend(["-f", f"deploy/compose.{name}.yml"])
@@ -223,6 +225,8 @@ echo "$HEALTH"
         self.assertIn("maxmemory-policy noeviction", services["redis"]["command"][-1])
         self.assertNotIn("fixture", services["redis"]["command"][-1])
         appenv = services["app"]["environment"]
+        self.assertEqual(appenv["SHIPPING_FREESHIPPINGTHRESHOLDWON"], "100000")
+        self.assertEqual(appenv["SHIPPING_FLATFEEWON"], "3000")
         self.assertIn("MaxRAMPercentage=65.0", appenv["JAVA_TOOL_OPTIONS"])
         self.assertEqual(appenv["PRODUCT_IMAGE_LOCAL_DIR"], "/var/lib/nanacocoa/product-images")
         for name, target in (("app", appenv["PRODUCT_IMAGE_LOCAL_DIR"]), ("caddy", "/srv/product-images")):

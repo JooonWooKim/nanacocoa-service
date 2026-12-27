@@ -76,6 +76,9 @@ PUBLIC_TARGET_ORIGIN은 운영 HTTPS 원점으로 미리 지정한다. 두 healt
 
 ## 단계별 공개와 긴급 중지
 
+템플릿은 `SHIPPING_FLATFEEWON=3000`, `SHIPPING_FREE_THRESHOLD_WON=100000`으로 설정한다.
+기존 .env는 자동 변경되지 않는다. [배송비 기준](shipping.md#주문당-배송비)과 승인 배송·반품 원문을 대조하고 재배포한다.
+
 설정 변경 후 아래 표의 재배포는 `./scripts/deploy-release.sh "$CANDIDATE_SHA"`를 의미한다. 정책을 패키징할 때는 승인된 새 커밋으로 후보와 이미지 태그를 갱신하고 빌드부터 반복한다. 단순 restart는 환경 변경을 반영하지 않는다.
 
 | 단계 | .env 변경 | 적용·확인 | 긴급 중지 |

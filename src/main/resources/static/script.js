@@ -1676,13 +1676,19 @@ function checkoutApiError(body, fallback) {
   return body?.error || body?.message || fallback;
 }
 
+function shippingFeeFor(itemsTotal, { shippingFee, freeShippingThresholdWon }) {
+  return freeShippingThresholdWon != null && itemsTotal >= freeShippingThresholdWon ? 0 : shippingFee;
+}
+
 async function fetchCheckoutTerms() {
   const response = await requestAuth(ordersApi.checkoutFee, { cache: "no-store" });
   const body = await readJson(response);
-  const { shippingFee, acceptingNewOrders } = body?.data || {};
+  const { shippingFee, acceptingNewOrders, freeShippingThresholdWon = null } = body?.data || {};
   if (response.ok && Number.isSafeInteger(shippingFee) && shippingFee >= 0
+      && (freeShippingThresholdWon === null
+        || (Number.isSafeInteger(freeShippingThresholdWon) && freeShippingThresholdWon > 0))
       && (acceptingNewOrders === undefined || typeof acceptingNewOrders === "boolean")) {
-    return { shippingFee, acceptingNewOrders };
+    return { shippingFee, acceptingNewOrders, freeShippingThresholdWon };
   }
 
   const error = new Error(response.status === 401 ? "로그인이 만료되었습니다. 다시 로그인해 주세요."
@@ -2403,14 +2409,18 @@ async function initCheckoutPage() {
     }
   }
 
-  let product;
-  try {
+  async function loadCheckoutProduct() {
     const response = await requestAuth(productsApi.detail(productId));
     const body = await readJson(response);
     if (!response.ok || !body.data) {
       throw new Error(checkoutApiError(body, "상품 정보를 불러오지 못했습니다."));
     }
-    product = body.data;
+    return body.data;
+  }
+
+  let product;
+  try {
+    product = await loadCheckoutProduct();
   } catch (error) {
     renderCheckoutGuard(
       guard,
@@ -2442,7 +2452,8 @@ async function initCheckoutPage() {
   }
 
   let cartPriceConfirmation = false;
-  if(cartSelection) {
+  let cartSummary;
+  async function refreshCheckoutCart() {
     try {
       const cart = await cartRequest("/api/cart");
       const latest = validateCartSelection(cartSelection,cart);
@@ -2473,7 +2484,9 @@ async function initCheckoutPage() {
         line.append(image, copy, amount);
         summary.append(line);
       }
-      single.after(summary);
+      if (cartSummary) cartSummary.replaceWith(summary);
+      else single.after(summary);
+      cartSummary = summary;
       if (cartPriceConfirmation) {
         const priceReview = document.createElement("div");
         priceReview.className = "checkout-cart-price";
@@ -2491,6 +2504,8 @@ async function initCheckoutPage() {
             return;
           }
           cartPriceConfirmation = false;
+          renderOrderTotal();
+          clearPurchaseConsent();
           notice.textContent = "변경된 금액을 확인했습니다.";
           setCheckoutMessage(messageBox, "");
           confirm.remove();
@@ -2499,12 +2514,22 @@ async function initCheckoutPage() {
         priceReview.append(notice, confirm);
         summary.append(priceReview);
       }
-    } catch(error){renderCheckoutGuard(guard,error.message,"cart.html","장바구니에서 다시 선택");return;}
+      return true;
+    } catch (error) {
+      form.hidden = true;
+      guard.hidden = false;
+      renderCheckoutGuard(guard, error.message, "cart.html", "장바구니에서 다시 선택");
+      return false;
+    }
   }
+  if (cartSelection && !await refreshCheckoutCart()) return;
+
   let submissionInProgress = false;
   let checkoutInvalidated = false;
   let paymentStatusAllowsSubmission = false;
-  let { shippingFee, acceptingNewOrders = true } = checkoutTerms;
+  const shippingGuide = form.querySelector("[data-checkout-shipping-guide]");
+  let shippingFee;
+  let { acceptingNewOrders = true } = checkoutTerms;
   const clearPurchaseConsent = setupCheckoutAgreements(form, page);
 
   if (cartSelectionId) {
@@ -2526,7 +2551,8 @@ async function initCheckoutPage() {
   }
 
   function applyCheckoutTerms(terms) {
-    shippingFee = terms.shippingFee;
+    if (checkoutTerms.freeShippingThresholdWon !== terms.freeShippingThresholdWon) clearPurchaseConsent();
+    checkoutTerms = terms;
     acceptingNewOrders = terms.acceptingNewOrders ?? acceptingNewOrders;
     if (!acceptingNewOrders) intakeStatus.textContent = orderIntakePausedMessage;
     renderOrderTotal();
@@ -2575,14 +2601,20 @@ async function initCheckoutPage() {
     const itemsTotal = cartSelection
       ? cartSelection.items.reduce((sum, item) => sum + item.expectedUnitPrice * item.quantity, 0)
       : Number(product.price) * quantity;
+    const previousFee = shippingFee;
+    shippingFee = shippingFeeFor(itemsTotal, checkoutTerms);
     const total = itemsTotal + shippingFee;
-    if (displayedTotal !== total || (!cartSelection && displayedQuantity !== quantity)) clearPurchaseConsent();
+    if (previousFee !== shippingFee || displayedTotal !== total || (!cartSelection && displayedQuantity !== quantity)) clearPurchaseConsent();
     displayedQuantity = quantity;
     displayedTotal = total;
     const validTotal = Number.isSafeInteger(total) && total > 0;
     const totalText = validTotal ? formatPrice(total) : "-";
     lineTotal.textContent = subtotal.textContent = validTotal ? formatPrice(itemsTotal) : "-";
-    shippingFeeAmount.textContent = formatPrice(shippingFee);
+    const threshold = checkoutTerms.freeShippingThresholdWon;
+    shippingGuide.hidden = threshold == null;
+    shippingGuide.textContent = threshold == null ? "" : `총 상품 금액 ${formatPrice(threshold)} 이상 구매 시 무료배송`;
+    shippingFeeAmount.textContent = validTotal && threshold != null && itemsTotal >= threshold
+      ? "무료배송" : formatPrice(shippingFee);
     orderTotal.textContent = totalText;
     submitButton.textContent = validTotal ? `${totalText} 결제하기` : "결제 금액 확인";
     return validTotal;
@@ -2718,7 +2750,15 @@ async function initCheckoutPage() {
         }
         if (error.code === "ORDER_07") {
           try {
-            applyCheckoutTerms(await fetchCheckoutTerms());
+            if (cartSelection) {
+              const terms = await fetchCheckoutTerms();
+              if (!await refreshCheckoutCart()) return;
+              applyCheckoutTerms(terms);
+            } else {
+              product = await loadCheckoutProduct();
+              unitPrice.textContent = formatPrice(product.price);
+              applyCheckoutTerms(await fetchCheckoutTerms());
+            }
             clearPurchaseConsent();
             setCheckoutMessage(messageBox, error.message);
           } catch (refreshError) {
@@ -2910,6 +2950,17 @@ async function initCartPage() {
     session=await freshCartSession();if(!session.authenticated){message.replaceChildren(document.createTextNode("장바구니를 보려면 로그인해 주세요. "));const login=document.createElement("a");login.href="login.html?return=cart";login.textContent="로그인하기";message.append(login);return;}
     cart=await cartRequest("/api/cart");selected=new Set(cart.items.filter(i=>i.availability==="ON_SALE").map(i=>i.itemId));message.textContent="담기는 재고 예약이 아닙니다. 주문 시 가격과 재고를 다시 확인합니다.";render();
     initOrderIntakeNotice(page, buy, allowed => { canOrder = allowed; updateTotal(); });
+    const guide = page.querySelector("[data-cart-shipping-guide]");
+    if (guide) {
+      try {
+        const { shippingFee, freeShippingThresholdWon } = await fetchCheckoutTerms();
+        guide.textContent = `기본 배송비 ${formatPrice(shippingFee)}`
+          + (freeShippingThresholdWon == null ? "" : ` · ${formatPrice(freeShippingThresholdWon)} 이상 무료배송`);
+        guide.hidden = false;
+      } catch {
+        guide.hidden = true;
+      }
+    }
   }catch(error){message.textContent=error.message;}
 }
 

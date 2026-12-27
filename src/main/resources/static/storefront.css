@@ -506,3 +506,11 @@ html:has(.storefront) {
     scroll-behavior: auto !important;
   }
 }
+
+.storefront .shipping-guide {
+  margin: 0;
+  padding-top: 8px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  word-break: keep-all;
+}

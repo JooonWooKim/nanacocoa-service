@@ -34,11 +34,23 @@ SHIPPING_CARRIERS_FILE=/path/to/approved-shipping-carriers.yml \
 
 ### 주문당 배송비
 
-첫 판매 주문의 고정 배송비는 `shipping.flat-fee-won` 또는 Compose의
-`SHIPPING_FLATFEEWON`으로 설정합니다. 승인된 원 단위 금액을 모든 앱 인스턴스에
-동일하게 적용하고, 게시 정책과 주문서의 결제 합계를 대조합니다. 미설정 기본값은 0원입니다.
-금액 변경 시 이전 화면의 배송비로는 새 주문을 만들 수 없으며 고객이 새 합계를 다시
-확인합니다. 접수된 주문은 배송비와 총액을 그대로 유지하고 전체 환불에 최초 결제 배송비를 포함합니다.
+기본 배송비는 `shipping.flat-fee-won` (`SHIPPING_FLATFEEWON`, 기본 0원)입니다.
+2026-12-27 판매자 표준안은 기본 3,000원, 상품 합계 **100,000원 이상 무료배송**입니다.
+호스트 .env의 `SHIPPING_FREE_THRESHOLD_WON=100000`을 Compose가 컨테이너의
+`SHIPPING_FREESHIPPINGTHRESHOLDWON`으로 전달해 `shipping.free-shipping-threshold-won`에 바인딩합니다.
+빈 값이나 미설정이면 모든 주문에 기본 배송비를 한 번 부과합니다. 설정값은 1~9,007,199,254,740,991원 정수입니다.
+
+인증된 `GET /api/orders/checkout-fee`는 `no-store`로 기본 요금 `shippingFee`, 무료 기준 `freeShippingThresholdWon`(미설정 시 null), 주문 접수 여부 `acceptingNewOrders`를 반환합니다. 주문서에서 선택한 상품으로 예상 배송비를 계산하고 서버는 상품 잠금 후 다시 계산합니다.
+
+기준은 배송비를 제외한 상품 대금 합계(주문 시점 서버 판매가 × 수량의 합)입니다.
+현재 할인·쿠폰은 없으며 도입 시 차감 후 상품 실결제액을 기준으로 합니다.
+99,999원 주문의 결제액은 102,999원이고 100,000원 주문은 배송비 0원으로 100,000원입니다.
+모든 인스턴스에 동일한 값을 적용하고 이전 화면의 예상 배송비와 달라진 경우
+`ORDER_07`로 주문을 거절하고 새 합계를 다시 확인받습니다. 접수된 주문은 저장된 금액을 유지하며
+전체 환불은 최초 결제액(상품 대금 + 저장 배송비, 무료이면 상품 대금만)을 기준으로 합니다.
+
+`policy-release-check`는 승인 요약 `shippingFeeWon`과 기본 배송비만 대조합니다.
+무료배송 기준은 운영 설정과 승인 배송·반품 원문, 주문서에서 별도로 대조합니다.
 
 ## 출고와 배송 완료
 

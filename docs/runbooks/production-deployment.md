@@ -24,7 +24,8 @@
 | SPRING_PROFILES_ACTIVE, APP_PORT | mysql,prod와 loopback 포트(기본 8080). TLS 오버레이만 native 전달 헤더와 Secure 세션 쿠키를 적용한다. |
 | DB_NAME, DB_USERNAME, DB_PASSWORD, MYSQL_ROOT_PASSWORD, REDIS_PASSWORD, JWT_SECRET | 기존 컨테이너와 동일한 DB 이름 및 계정. 앱 DB에 한정된 사용자와 무작위 비밀값을 사용한다. |
 | SHIPPING_CARRIERS_FILE, RETURN_POLICY_FILE | 저장소 외부의 승인된 YAML 절대 경로. UID 10001 읽기 권한과 내용 검토가 필요하다. [배송](shipping.md)과 [반품](returns.md) 절차를 따른다. |
-| POLICY_SIGNUP_ENABLED, CHECKOUT_ACCEPTING_NEW_ORDERS, SHIPPING_FLATFEEWON | 공개 승인 전 두 스위치를 명시적으로 false로 설정한다. 배송비와 [정책](service-policy.md) revision을 검토한다. 승인 문서와 이력은 src/main/resources/policies/catalog.json에 포함해 후보를 다시 만든다. |
+| POLICY_SIGNUP_ENABLED, CHECKOUT_ACCEPTING_NEW_ORDERS | 공개 승인 전 두 스위치를 명시적으로 false로 설정한다. 배송비와 [정책](service-policy.md) revision을 검토한다. 승인 문서와 이력은 src/main/resources/policies/catalog.json에 포함해 후보를 다시 만든다. |
+| SHIPPING_FLATFEEWON, SHIPPING_FREE_THRESHOLD_WON | [배송비 기준](shipping.md#주문당-배송비)은 각각 3000, 100000이다. 기준이 비면 항상 기본 요금을 적용한다. 정책 검사는 기본값을 비교하고 무료 기준은 승인 배송·반품 원문과 별도로 대조한다. |
 | NOTIFICATIONS_ENABLED, NOTIFICATIONS_STARTS_AT | [알림](order-notifications.md)을 켤 때 승인된 UTC 시각을 Z 형식으로 넣는다. 재개 시 기존 값을 유지한다. |
 | TOSS_PAYMENTS_ENABLED, TOSS_PAYMENTS_BASE_URL, TOSS_PAYMENTS_CLIENT_KEY, TOSS_PAYMENTS_SECRET_KEY, PAYMENT_RECONCILIATION_ENABLED | [결제](payment-environment.md) 운영 조건과 상점 일치를 확인한다. 승인 전 결제와 자동 복구는 끈다. |
 | PRODUCT_IMAGE_STORAGE_MODE=local | PRODUCT_IMAGE_HOST_PATH는 저장소 밖 실제 전용 디렉터리다. PRODUCT_IMAGE_PUBLIC_BASE_URL은 https://도메인/product-images, 앱 내부 경로는 /var/lib/nanacocoa/product-images로 고정한다. |

@@ -22,7 +22,7 @@
 | `support` | 16 | 분류되지 않은 최상위 패키지, ARCHITECTURE.md에 기록 필요 |
 
 - 주요 Java 파일: 230
-- 테스트 Java 파일: 54
+- 테스트 Java 파일: 55
 - Flyway 마이그레이션: 25
 - 정적 자원·페이지: 64
 
@@ -153,6 +153,7 @@ src/test/java/com/nanacocoa/server/migration/SupportFollowUpMigrationTest.java
 src/test/java/com/nanacocoa/server/migration/SupportReplyNotificationMigrationTest.java
 src/test/java/com/nanacocoa/server/notification/OrderNotificationIntegrationTest.java
 src/test/java/com/nanacocoa/server/notification/RestockNotificationIntegrationTest.java
+src/test/java/com/nanacocoa/server/order/config/CheckoutShippingPropertiesTest.java
 src/test/java/com/nanacocoa/server/order/entity/OrderReservationTest.java
 src/test/java/com/nanacocoa/server/order/inventory/InventoryIntegrationTest.java
 src/test/java/com/nanacocoa/server/order/inventory/PaymentOperationsIntegrationTest.java

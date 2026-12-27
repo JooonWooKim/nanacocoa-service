@@ -43,6 +43,6 @@ public class OrderResponse {
 		);
 	}
 
-	public record CheckoutFee(long shippingFee, boolean acceptingNewOrders) {}
+	public record CheckoutFee(long shippingFee, boolean acceptingNewOrders, Long freeShippingThresholdWon) {}
 	public record IntakeStatus(boolean acceptingNewOrders) {}
 }
