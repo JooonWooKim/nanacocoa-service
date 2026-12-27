@@ -66,3 +66,68 @@ test("장바구니는 배송비 제외 선택 합계와 재확인한 단가로 �
   assert.equal(ctx.orderTotal.textContent, "100,001원");
   assert.equal(ctx.consent, false);
 });
+
+for (const [before, after] of [[99000, 101000], [101000, 99000]]) {
+  test(`장바구니 ORDER_07 후 ${before}원 → ${after}원 재확인·동의 후 재제출`, async () => {
+    const item = {itemId:7, productId:2, expectedVersion:3, quantity:2, expectedUnitPrice:before / 2};
+    const ctx = fixture({items:[item]});
+    const requests = [], saved = new Map();
+    let submit, summary, paid, cartReads = 0;
+    const element = () => ({
+      children:[], append(...nodes){this.children.push(...nodes);},
+      replaceWith(node){summary = node;}, setAttribute(){}, focus(){}, remove(){},
+    });
+    Object.assign(ctx, {
+      document:{createElement:element}, productImage:{closest:() => ({after(node){summary = node;}})},
+      setCheckoutProductImage(){}, cartSelectionId:"selection", messageBox:{}, setCheckoutMessage(){},
+      form:{addEventListener(_, handler){submit = handler;}, reportValidity:() => ctx.consent, querySelector:element},
+      canSubmitCheckout:() => true, validateShippingAddress:() => "주소", selectedCustomerRequest:() => null,
+      recipientNameInput:{value:"회원"}, phoneNumberInput:{value:"010"}, submissionKey:null,
+      submissionStorageKey:"key", randomUuid:() => "same-key", fetchTossPaymentClientKey:async () => "mock",
+      writeCheckoutSessionValue:(key, value) => saved.set(key, value),
+      fetchCheckoutTerms:async () => terms,
+      cartRequest:async url => {
+        assert.equal(url, "/api/cart");
+        const unitPrice = (++cartReads === 1 ? before : after) / 2;
+        return {items:[{itemId:7, productId:2, version:3, quantity:2, unitPrice, availability:"ON_SALE"}]};
+      },
+      requestSubmission:async payload => {
+        if (!payload) return null;
+        requests.push(payload);
+        if (requests.length === 1) throw {code:"ORDER_07"};
+        return {created:true, order:{canStartPayment:true}};
+      },
+      openSubmittedOrder:async (_, amount) => {paid = amount;},
+    });
+    const submitStart = source.indexOf('  form.addEventListener("submit"', source.indexOf("  function renderOrderTotal()"));
+    vm.runInContext(slice("function validateCartSelection(", "async function initCartNavigation(")
+      + slice("  let cartPriceConfirmation =", "  if (cartSelection && !await refreshCheckoutCart())")
+      + source.slice(submitStart, source.indexOf("  guard.hidden = true;", submitStart)), ctx);
+    const send = () => submit({preventDefault(){}});
+    assert.ok(await ctx.refreshCheckoutCart());
+    ctx.renderOrderTotal();
+    ctx.consent = true;
+    await send();
+    assert.equal(cartReads, 2);
+    assert.equal(requests[0].expectedShippingFee, before < 100000 ? 3000 : 0);
+    assert.equal(ctx.consent, false);
+    assert.equal(summary.children[0].children[2].textContent, ctx.formatPrice(after));
+    const fee = after < 100000 ? 3000 : 0;
+    assert.equal(ctx.orderTotal.textContent, ctx.formatPrice(after + fee));
+    const confirm = summary.children[1].children[1];
+    assert.equal(confirm.textContent, "변경 가격 확인");
+    ctx.consent = true;
+    await send();
+    assert.equal(requests.length, 1);
+    confirm.onclick();
+    assert.equal(ctx.consent, false);
+    assert.equal(JSON.parse(saved.get("nanacocoa.cart.selection.selection")).items[0].expectedUnitPrice, after / 2);
+    ctx.consent = true;
+    await send();
+    assert.equal(requests.length, 2);
+    assert.equal(requests[1].cartItems[0].expectedUnitPrice, after / 2);
+    assert.equal(requests[1].cartItems[0].expectedVersion, 3);
+    assert.equal(requests[1].expectedShippingFee, fee);
+    assert.equal(paid, after + fee);
+  });
+}

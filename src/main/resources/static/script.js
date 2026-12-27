@@ -2452,7 +2452,8 @@ async function initCheckoutPage() {
   }
 
   let cartPriceConfirmation = false;
-  if(cartSelection) {
+  let cartSummary;
+  async function refreshCheckoutCart() {
     try {
       const cart = await cartRequest("/api/cart");
       const latest = validateCartSelection(cartSelection,cart);
@@ -2483,7 +2484,9 @@ async function initCheckoutPage() {
         line.append(image, copy, amount);
         summary.append(line);
       }
-      single.after(summary);
+      if (cartSummary) cartSummary.replaceWith(summary);
+      else single.after(summary);
+      cartSummary = summary;
       if (cartPriceConfirmation) {
         const priceReview = document.createElement("div");
         priceReview.className = "checkout-cart-price";
@@ -2511,8 +2514,16 @@ async function initCheckoutPage() {
         priceReview.append(notice, confirm);
         summary.append(priceReview);
       }
-    } catch(error){renderCheckoutGuard(guard,error.message,"cart.html","장바구니에서 다시 선택");return;}
+      return true;
+    } catch (error) {
+      form.hidden = true;
+      guard.hidden = false;
+      renderCheckoutGuard(guard, error.message, "cart.html", "장바구니에서 다시 선택");
+      return false;
+    }
   }
+  if (cartSelection && !await refreshCheckoutCart()) return;
+
   let submissionInProgress = false;
   let checkoutInvalidated = false;
   let paymentStatusAllowsSubmission = false;
@@ -2739,11 +2750,15 @@ async function initCheckoutPage() {
         }
         if (error.code === "ORDER_07") {
           try {
-            if (!cartSelection) {
+            if (cartSelection) {
+              const terms = await fetchCheckoutTerms();
+              if (!await refreshCheckoutCart()) return;
+              applyCheckoutTerms(terms);
+            } else {
               product = await loadCheckoutProduct();
               unitPrice.textContent = formatPrice(product.price);
+              applyCheckoutTerms(await fetchCheckoutTerms());
             }
-            applyCheckoutTerms(await fetchCheckoutTerms());
             clearPurchaseConsent();
             setCheckoutMessage(messageBox, error.message);
           } catch (refreshError) {
