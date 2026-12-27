@@ -62,6 +62,7 @@ public class SecurityConfig {
                 .requestMatchers(
                     "/",
                     "/index.html",
+                    "/home.mp4",
                     "/*.html",
                     "/*.css",
                     "/*.js",

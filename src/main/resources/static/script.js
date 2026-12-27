@@ -1430,30 +1430,6 @@ function createProductCard(product) {
   return link;
 }
 
-function renderDiscoveryCategoryLinks(categories) {
-  const byId = new Map(categories.map(category => [String(category.id), category]));
-  for (const link of document.querySelectorAll("[data-discovery-category]")) {
-    const category = byId.get(link.dataset.discoveryCategory);
-    link.hidden = !category;
-    if (category) {
-      const name = link.querySelector(".category-name");
-      if (name) name.textContent = category.name;
-      else link.textContent = category.name;
-    }
-  }
-}
-
-async function initHomeDiscoveryLinks() {
-  if (document.querySelector("[data-products-page]") || !document.querySelector("[data-discovery-category]")) return;
-  try {
-    const response = await requestAuth("/api/products/categories", {cache: "no-store"});
-    const body = await readJson(response);
-    if (response.ok && Array.isArray(body.data)) renderDiscoveryCategoryLinks(body.data);
-  } catch {
-    // 전체 상품 링크는 항상 남겨 둔다.
-  }
-}
-
 function setDetailText(product) {
   document.title = `${product.name} | nanacocoa`;
   document.querySelector("#breadcrumb-product").textContent = product.name;
@@ -2941,7 +2917,6 @@ initCartNavigation();
 initCartPage();
 initProductDetail();
 initProductRegisterPage();
-initHomeDiscoveryLinks();
 initCheckoutPage();
 initMyPage();
 initMypageVerification();

@@ -172,8 +172,7 @@ async function run() {
       await page.waitForURL("**/login.html?return=product&id=2");
     });
     await check("signup", async () => {
-      await page.goto("/index.html");
-      await page.getByRole("link", {name: "상품 보기", exact: true}).click();
+      await page.goto("/products.html");
       await page.locator('a[href="product-detail.html?id=1"]').first().click();
       await page.locator("[data-buy-button]:enabled").click();
       await page.getByRole("link", {name: "로그인하기", exact: true}).click();

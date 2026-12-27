@@ -826,6 +826,10 @@ class NanacocoaServerApplicationTests {
             .andExpect(status().isOk())
             .andExpect(content().string(org.hamcrest.Matchers.containsString("nanacocoa | cheerful handmade ceramics")));
 
+        mockMvc.perform(get("/home.mp4").header("Range", "bytes=0-1023"))
+            .andExpect(status().isPartialContent())
+            .andExpect(content().contentType("video/mp4"));
+
         mockMvc.perform(get("/products.html"))
             .andExpect(status().isOk())
             .andExpect(content().string(org.hamcrest.Matchers.containsString("data-products-grid")))
