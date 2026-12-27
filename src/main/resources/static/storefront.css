@@ -114,8 +114,6 @@ html:has(.storefront) {
 
 .home-video-page .site-header {
   height: var(--home-header-height);
-  grid-template-columns: 1fr;
-  justify-items: center;
 }
 
 .home-video-page main {
@@ -129,6 +127,13 @@ html:has(.storefront) {
   height: calc(100dvh - var(--home-header-height));
   object-fit: cover;
   object-position: center;
+}
+
+.home-video-page .home-order-link { display: none; }
+
+@media (max-width: 440px) {
+  .home-video-page .order-shortcut { display: none; }
+  .home-video-page .home-order-link { display: flex; }
 }
 
 @media (max-width: 620px) {
