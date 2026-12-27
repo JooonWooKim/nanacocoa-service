@@ -491,7 +491,7 @@ html:has(.storefront) {
 
 @media (max-width: 360px) {
   .storefront .site-header { padding-inline: 8px; }
-  .storefront .brand { width: 118px; }
+  .storefront .brand { width: auto; }
   .storefront .order-shortcut { padding-inline: 6px; }
 }
 
