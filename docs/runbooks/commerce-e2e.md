@@ -43,17 +43,17 @@ node src/test/js/commerce-signup-browser.cjs > build/e2e/mvp-signup-checkout.jso
 배송비·사이트 알림을 검증하는 격리 실행은 아래 설정을 사용한다. 브라우저의 첫 배송비 조회를 이전 값으로 재현해 주문이 거부되고, 최신 금액과 새 동의로 재시도하는지 확인한다. `MVP_E2E_VIEWPORT_WIDTH`에 `390`과 `1280`을 각각 지정해 실행한다.
 
 ```sh
-SHIPPING_FLATFEEWON=3000 \
+SHIPPING_FLATFEEWON=3000 SHIPPING_FREESHIPPINGTHRESHOLDWON=100000 \
 SPRING_APPLICATION_JSON='{"notifications":{"enabled":true,"starts-at":"2000-01-01T00:00:00Z","initial-delay":500,"fixed-delay":500}}' \
 ./gradlew commerceE2e --args='--signup-fixture'
 ```
 
 ```sh
-MVP_E2E_SHIPPING_FEE_WON=3000 MVP_E2E_VERIFY_NOTIFICATIONS=true MVP_E2E_VIEWPORT_WIDTH=390 \
+MVP_E2E_SHIPPING_FEE_WON=3000 MVP_E2E_FREE_THRESHOLD_WON=100000 MVP_E2E_VERIFY_NOTIFICATIONS=true MVP_E2E_VIEWPORT_WIDTH=390 \
 node src/test/js/commerce-signup-browser.cjs > build/e2e/mvp-shipping-fee-mobile.json
 ```
 
-배송비 3,000원 실행의 합계는 바로 구매 85,000원, 장바구니 86,000원이다. 금액별 승인·환불 실패와 복구를 대조하는 기존 HTTP 6개는 배송비 기본값으로 별도 기동해 실행한다.
+직접 기동 시 Spring 환경변수를 사용한다. 수량 3개(123,000원)에서 무료배송을 확인한 뒤 2개로 돌아간다. 실제 두 주문의 상품 합계는 모두 100,000원 미만이므로 배송비 3,000원을 포함한 합계는 바로 구매 85,000원, 장바구니 86,000원이다. 금액별 승인·환불 실패와 복구를 대조하는 기존 HTTP 6개는 배송비 기본값으로 별도 기동해 실행한다.
 
 반품 정책 배포 설정을 검증할 때는 `COMMERCE_E2E_EXTERNALRETURNPOLICY=true`를 지정해 테스트 서버의 기본 합성 정책 주입을 끈다. 합성 YAML의 절대 경로를 `SPRING_CONFIG_ADDITIONAL_LOCATION`에 `file:` 접두어와 함께 지정한다. 택배사 파일을 동시에 검증할 때는 합성 택배사 파일을 `SPRING_CONFIG_IMPORT`로 전달한다. 정책 파일을 미지정하거나 비활성으로 두면 주문 조회와 신규 신청의 `RETURN_01` 응답을 확인한다. 유효한 합성 정책으로 재기동한 뒤 반품 신청의 정책 버전과 전액 환불을 대조한다.
 

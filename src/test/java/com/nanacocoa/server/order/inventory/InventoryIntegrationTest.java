@@ -147,7 +147,8 @@ class InventoryIntegrationTest {
             mvc.perform(get("/api/orders/checkout-fee")).andExpect(status().isUnauthorized());
             mvc.perform(get("/api/orders/checkout-fee").session(session(buyer)))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.data.shippingFee").value(3_000));
+                .andExpect(jsonPath("$.data.shippingFee").value(3_000))
+                .andExpect(jsonPath("$.data.freeShippingThresholdWon").value(org.hamcrest.Matchers.nullValue()));
             Products product = product(4);
             var request = new CreateOrderRequest("테스트", "010-0000-0000", "테스트 배송지", null,
                 List.of(new OrderItemRequest(product.getId(), 2)), null, 3_000L);
@@ -168,6 +169,36 @@ class InventoryIntegrationTest {
             verifyNoInteractions(tossPaymentsClient);
         } finally {
             checkoutShipping.setFlatFeeWon(originalFee);
+        }
+    }
+
+    @Test void fullRefundUsesStoredPaidOrFreeShippingAfterThresholdChanges() throws Exception {
+        long originalFee = checkoutShipping.getFlatFeeWon();
+        Long originalThreshold = checkoutShipping.getFreeShippingThresholdWon();
+        try {
+            checkoutShipping.setFlatFeeWon(3000);
+            for (int quantity : new int[]{2, 3}) {
+                checkoutShipping.setFreeShippingThresholdWon(100_000L);
+                mvc.perform(get("/api/orders/checkout-fee").session(session(buyer)))
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.data.shippingFee").value(3000))
+                    .andExpect(jsonPath("$.data.freeShippingThresholdWon").value(100000));
+                long fee = quantity == 2 ? 3000 : 0;
+                var order = submitNewOrder(new CreateOrderRequest("테스트", "010-0000-0000", "테스트 배송지", null,
+                    List.of(new OrderItemRequest(product(4).getId(), quantity)), null, fee), buyer);
+                checkoutShipping.setFreeShippingThresholdWon(quantity == 2 ? 1L : null);
+                var work = approval(order);
+                assertThat(work.amount()).isEqualTo(41_000L * quantity + fee);
+                payments.completeApproval(work.paymentId(), response(work, "DONE"));
+                var refund = payments.prepareCancellation(work.paymentId(), "전체 취소", UUID.randomUUID().toString(),
+                    UUID.randomUUID().toString(), buyer.getUsername());
+                assertThat(refund.amount()).isEqualTo(work.amount());
+                payments.completeCancellation(refund.cancellationId(), response(work, "CANCELED"));
+                assertThat(orderService.getOrder(order.getOrderId(), buyer).shippingFee()).isEqualTo(fee);
+            }
+        } finally {
+            checkoutShipping.setFlatFeeWon(originalFee);
+            checkoutShipping.setFreeShippingThresholdWon(originalThreshold);
         }
     }
 

@@ -105,6 +105,8 @@ class OrderServiceTest {
 	void rejectsMissingOrStaleShippingFeeBeforeTakingStock() {
 		checkoutShipping.setFlatFeeWon(3_000L);
 		when(memberRepository.findByEmailForUpdate(member.getEmail())).thenReturn(Optional.of(member));
+		var locked = product("코코아", 41_000L);
+		when(productsRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(locked));
 		var items = List.of(new OrderItemRequest(1L, 2));
 		var missing = new CreateOrderRequest("구매자", "010-0000-0000", "테스트 주소", null, items);
 		var stale = new CreateOrderRequest("구매자", "010-0000-0000", "테스트 주소", null, items, null, 1_000L);
@@ -114,8 +116,47 @@ class OrderServiceTest {
 					.isInstanceOfSatisfying(NanacocoaException.class,
 							error -> assertThat(error.getErrorCode()).isEqualTo(ORDER_SHIPPING_FEE_CHANGED));
 		}
-		verify(productsRepository, never()).findByIdForUpdate(any());
+		assertThat(locked.getReservedQuantity()).isZero();
 		verify(orderRepository, never()).saveAndFlush(any(Order.class));
+	}
+
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.CsvSource({"17999,3000", "18000,0", "18001,0"})
+	void calculatesFeeFromLockedSubtotalAndRejectsStaleFee(long extra, long fee) {
+		checkoutShipping.setFlatFeeWon(3_000L);
+		checkoutShipping.setFreeShippingThresholdWon(100_000L);
+		var cocoa = product("코코아", 41_000L);
+		var cake = product("케이크", extra);
+		setId(cocoa, 1L);
+		setId(cake, 2L);
+		when(memberRepository.findByEmailForUpdate(member.getEmail())).thenReturn(Optional.of(member));
+		when(productsRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(cocoa));
+		when(productsRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(cake));
+		var items = List.of(new OrderItemRequest(1L, 2), new OrderItemRequest(2L, 1));
+		var stale = new CreateOrderRequest("구매자", "010-0000-0000", "테스트 주소", null, items, null, 3000L - fee);
+		assertThatThrownBy(() -> orderService.createOrder(stale, KEY, null, userDetails))
+				.isInstanceOfSatisfying(NanacocoaException.class,
+						error -> assertThat(error.getErrorCode()).isEqualTo(ORDER_SHIPPING_FEE_CHANGED));
+		assertThat(cocoa.getReservedQuantity()).isZero();
+		var current = new CreateOrderRequest("구매자", "010-0000-0000", "테스트 주소", null, items, null, fee);
+		var order = orderService.createOrder(current, KEY, null, userDetails).order();
+		assertThat(order.getShippingFee()).isEqualTo(fee);
+		assertThat(order.getTotalAmount()).isEqualTo(82_000L + extra + fee);
+	}
+
+	@Test
+	void rejectsOverflowBeforeReservingStock() {
+		when(memberRepository.findByEmailForUpdate(member.getEmail())).thenReturn(Optional.of(member));
+		var huge = product("코코아", Long.MAX_VALUE);
+		when(productsRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(huge));
+		when(productsRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(product("케이크", 1)));
+		for (var items : List.of(List.of(new OrderItemRequest(1L, 2)),
+				List.of(new OrderItemRequest(1L, 1), new OrderItemRequest(2L, 1)))) {
+			assertThatThrownBy(() -> orderService.createOrder(request(null, items), KEY, null, userDetails))
+					.isInstanceOfSatisfying(NanacocoaException.class, error -> assertThat(error.getErrorCode())
+							.isEqualTo(com.nanacocoa.server.common.exception.ErrorCode.ORDER_AMOUNT_OVERFLOW));
+		}
+		assertThat(huge.getReservedQuantity()).isZero();
 	}
 
 	@Test

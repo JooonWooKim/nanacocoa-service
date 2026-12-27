@@ -8,6 +8,7 @@ const signup = {
   name: "가상 구매자", address: "가상 테스트로 1", phoneNumber: "010-0000-0000", emailReceiveConsent: "N",
 };
 const shippingFee = Number(process.env.MVP_E2E_SHIPPING_FEE_WON || 0);
+const verifyThreshold = process.env.MVP_E2E_FREE_THRESHOLD_WON === "100000";
 const staleFee = shippingFee > 0 ? shippingFee - 1 : null;
 const verifyNotifications = process.env.MVP_E2E_VERIFY_NOTIFICATIONS === "true";
 const scenarios = ["required-consent", "cart-signup-return", "signup", "login", "direct-purchase", "saved-address", "cart-purchase", "order-ownership", "fulfillment-refund"];
@@ -45,6 +46,12 @@ async function pay(page, subtotal, quantity = 1, checkStale = false, useSaved = 
   const amount = subtotal + shippingFee;
   const initialFee = checkStale && staleFee !== null ? staleFee : shippingFee;
   const price = won(amount);
+  if (checkStale && verifyThreshold) {
+    await page.locator("[data-checkout-shipping-guide]").filter({hasText:"100,000원 이상"}).waitFor();
+    await page.locator('[name="quantity"]').fill("3");
+    assert.equal(await page.locator("[data-checkout-shipping-fee]").textContent(), "무료배송");
+    assert.equal(await page.locator("[data-checkout-total]").textContent(), won(123000));
+  }
   if (quantity > 1) await page.locator('[name="quantity"]').fill(String(quantity));
   await page.locator("[data-checkout-total]").filter({hasText: won(subtotal + initialFee)}).waitFor();
   assert.equal(await page.locator("[data-checkout-subtotal]").textContent(), won(subtotal), "상품 합계");
@@ -247,6 +254,9 @@ async function run() {
         await page.getByRole("button", {name: "장바구니 담김", exact: true}).waitFor();
       }
       await page.goto("/cart.html");
+      if (verifyThreshold) {
+        await page.locator("[data-cart-shipping-guide]").filter({hasText:"3,000원 · 100,000원 이상 무료배송"}).waitFor();
+      }
       const first = page.getByRole("checkbox", {name: "정상 구매 선택", exact: true});
       const second = page.getByRole("checkbox", {name: "승인 확인 중 선택", exact: true});
       await first.uncheck();
