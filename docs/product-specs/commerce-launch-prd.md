@@ -3,9 +3,10 @@
 | 항목 | 내용 |
 | --- | --- |
 | 상태 | 기술 개발·검증 우선 · 판매자 운영 기준 협의는 후순위 대기(실제 출시 전 필수) |
-| 단일 서버 준비 | [Lightsail 4GB 운영 구성](../runbooks/lightsail-4gb-deployment.md)과 로컬 상품 저장소를 브랜치에서 구현했다. Compose 병합·MySQL 기동·Caddy 이미지 경로는 격리 검증했다. 실서버 용량·복구·도메인·정책·실결제 인수는 남아 있다. |
+| 배송비 표준안 | [기본 3,000원·상품 합계 100,000원 이상 무료](../runbooks/shipping.md#주문당-배송비)를 작업 브랜치에서 구현했다. 기준을 비우면 모든 주문에 기본 요금을 적용한다. 승인 배송·반품 원문 대조와 운영 반영은 남아 있다. |
+| 단일 서버 준비 | [Lightsail 4GB 운영 구성](../runbooks/lightsail-4gb-deployment.md)과 로컬 상품 저장소를 PR #150으로 반영했다. Compose 병합·MySQL 기동·Caddy 이미지 경로는 격리 검증했다. 실서버 용량·복구·도메인·정책·실결제 인수는 남아 있다. |
 | 마이페이지 점검 | [마이페이지](../design-docs/PRD.md)와 [복구](account-recovery-prd.md)의 회원별 실패 제한 및 PBKDF2 통일은 PR #144로 반영했다. 실제 MySQL 이행과 브라우저 복원은 배포 전에 확인한다. |
-| 기준일 | 2026-12-27 main 기준 `24a390c` · [PR #150](https://github.com/JooonWooKim/nanacocoa-service/pull/150) 병합 후 메인 영상 반영 · 2026-12-19 main 기록 `eef37b4d9890bdedb4db1336c334fb37769f23f5` · [PR #149](https://github.com/JooonWooKim/nanacocoa-service/pull/149) 병합 |
+| 기준일 | 2026-12-27 원격 main `4be5357f33823765b27814cd79a3288925f7d2eb` · [PR #150](https://github.com/JooonWooKim/nanacocoa-service/pull/150) 병합 후 메인 영상 반영 · 2026-12-19 main 기록 `eef37b4d9890bdedb4db1336c334fb37769f23f5` · [PR #149](https://github.com/JooonWooKim/nanacocoa-service/pull/149) 병합 |
 | 대상 | 구매 회원, 배송·환불 운영자, 출시 승인 담당자 |
 | 배송 운영 UI 기준 | [이슈 #79](https://github.com/JooonWooKim/nanacocoa-service/issues/79) · [PR #81](https://github.com/JooonWooKim/nanacocoa-service/pull/81)로 `main` 반영 (`e377995`) |
 | FAQ UI 기준 | [이슈 #75](https://github.com/JooonWooKim/nanacocoa-service/issues/75) · [PR #76](https://github.com/JooonWooKim/nanacocoa-service/pull/76)로 `main` 반영 (`bcf77f1`) |
@@ -37,7 +38,7 @@
 | OPS-INCIDENT-LIVE-PILOT | P1 · main 반영 완료 / 실제 인수 BLOCKED | [장애 분석 실제 모델 파일럿](incident-analysis-live-pilot-prd.md) | [이슈 #63](https://github.com/JooonWooKim/nanacocoa-service/issues/63) · `feature/63` · 명시적 로컬 실행, 합성 장애 3종, 후보·근거 검증과 호출 한도 | 모의 HTTP 11개 통과. 전용 키 미설정으로 실제 호출 0회. [PR #64](https://github.com/JooonWooKim/nanacocoa-service/pull/64) 병합 · H2·MySQL PR 검사 통과. 실제 인수 대기 |
 | SEC | P0 | [세션 보안](session-security-prd.md) | PR #15 병합. 세션 쓰기 전반의 CSRF 보호, POST 로그아웃, 로그인 세션 ID 회전 구현. PR #149에서 로그인 실패 제한과 오류 통일 반영 | 이슈 #32 기술 회귀 완료. 배포 대상 최종 검증은 별도 |
 | PAY | P0 | [결제 환경 분리와 모의 PG 검증](payment-environment-prd.md) | 결제 승인·취소·조회·복구 구현. PR #17의 환경 분리·모의 PG와 PR #21의 주문 제출 멱등성 병합. [PR #23](https://github.com/JooonWooKim/nanacocoa-service/pull/23)으로 [미확정 거래 운영 조회·개별 복구](payment-operations-prd.md) 구현·검증 및 main 반영 완료 | 미확정 거래 점검 담당자·문의 대응 절차 승인, 모의 PG·RETURN 기술 종단 검증은 이슈 #32에서 완료. 운영 설정·배포 대상 인수 별도 |
-| 첫 판매 구매 동선·배송비 | P0 · main 반영 | [첫 판매 인수 계획](../exec-plans/active/mvp-first-sale-release.md) | 상품 선택 후 가입·로그인해 주문서로 복귀. 서버가 주문당 고정 배송비를 저장하고 최초 결제 총액을 승인·전체 환불에 사용. V22로 기존 주문 총액 보존 | [판매자 정책·배송비 승인](mvp-seller-policy-draft.md), 최종 후보 품질·사전점검 및 제한 실구매 |
+| 첫 판매 구매 동선·배송비 | P0 · main 반영 | [첫 판매 인수 계획](../exec-plans/active/mvp-first-sale-release.md) | 상품 선택 후 가입·로그인해 주문서로 복귀. 서버가 주문별 적용 배송비를 저장하고 최초 결제 총액을 승인·전체 환불에 사용. V22로 기존 주문 총액 보존 | [판매자 정책·배송비 승인](mvp-seller-policy-draft.md), 최종 후보 품질·사전점검 및 제한 실구매 |
 | 첫 판매 정책·배송비 사전검사 | P0 · main 반영 | [구현 PRD](first-sale-policy-shipping-check-prd.md) | [PR #115](https://github.com/JooonWooKim/nanacocoa-service/pull/115) 병합 (`ad22943`) · 서버 기동 없이 정책·배송비 대조. 합성 CLI와 Java 308개 PASS, 전체 하네스 BASELINED | 판매자 승인본으로 최종 후보 검사, 운영 사전점검 및 제한 실구매 |
 | 첫 판매 공개 경로 점검 | P0 · main 반영 | [구현 PRD](first-sale-public-path-check-prd.md) | [PR #117](https://github.com/JooonWooKim/nanacocoa-service/pull/117) 병합 (`9615897`) · 공개 GET 5개로 구매자 상품·가입 상태 대조. 합성 HTTP 12개와 격리 앱 검증 PASS, 전체 하네스 BASELINED | 승인된 운영 대상·상품·정책 값으로 점검하고 실제 결제·환불 검증 |
 | 첫 판매 공개 경로의 신규 주문 접수 상태 | P0 · 로컬 구현·검증 완료 · main 반영 대기 | [구현 PRD](first-sale-public-order-intake-check-prd.md) | [이슈 #131](https://github.com/JooonWooKim/nanacocoa-service/issues/131) · 선택 옵션으로 기존 공개 조회에 주문 접수 상태 대조 추가 · 합성 HTTP 17개 및 격리 Spring 접수 가능·중지 검증 통과 | 최종 후보에서 공개 전 접수 가능과 중지 리허설의 접수 중지 확인 |
@@ -174,7 +175,7 @@ JS/Python 검증이 PASS다. 최종 check는 기존 구조/보안 예외만 BASE
 | 운영 정책 원문 작성·검토·적용 | 위 기준 확정 후 진행 | 이용약관·개인정보·선택 수신·판매자·배송/반품 안내를 파일로 작성하고 승인·버전 대조 |
 | 운영 설정·가입 및 거래 활성화 | 정책 승인·최종 출시 검증 후 진행 | 운영 DB 원문 이행, 설정 대조·실재고 등록·배포 확인 후 명시적 활성화 |
 
-첫 출시 범위는 회원 바로 구매, 주문당 고정 배송비와 송장 1개, 주문 전체 취소·반품·환불, 결제·출고·환불 사이트 알림이다. 상품·가입·내 주문·정책·문의로 구매 경로를 구성하고 접수 당시 상품 대금과 배송비를 결제·전체 환불에 사용한다. 장바구니는 기존 경로로 제공한다. 부분 출고·부분 환불과 자동 배송 상태 수집은 후속 범위다. [정책 초안과 승인표](mvp-seller-policy-draft.md)
+첫 출시 범위는 회원 바로 구매, 주문별 적용 배송비와 송장 1개, 주문 전체 취소·반품·환불, 결제·출고·환불 사이트 알림이다. 상품·가입·내 주문·정책·문의로 구매 경로를 구성하고 접수 당시 상품 대금과 배송비를 결제·전체 환불에 사용한다. 장바구니는 기존 경로로 제공한다. 부분 출고·부분 환불과 자동 배송 상태 수집은 후속 범위다. [정책 초안과 승인표](mvp-seller-policy-draft.md)
 
 ## OPS-HEALTH · 상태 확인 계약 정비
 

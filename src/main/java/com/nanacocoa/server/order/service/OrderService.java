@@ -43,6 +43,7 @@ import static com.nanacocoa.server.common.exception.ErrorCode.NOT_FOUND_ORDER;
 import static com.nanacocoa.server.common.exception.ErrorCode.INVALID_ORDER_ITEMS;
 import static com.nanacocoa.server.common.exception.ErrorCode.ORDER_CHECKOUT_ACCOUNT_CHANGED;
 import static com.nanacocoa.server.common.exception.ErrorCode.ORDER_INTAKE_PAUSED;
+import static com.nanacocoa.server.common.exception.ErrorCode.ORDER_AMOUNT_OVERFLOW;
 import static com.nanacocoa.server.common.exception.ErrorCode.ORDER_SHIPPING_FEE_CHANGED;
 import static com.nanacocoa.server.common.exception.ErrorCode.ORDER_SUBMISSION_CONFLICT;
 
@@ -68,7 +69,8 @@ public class OrderService {
 
 	public OrderResponse.CheckoutFee checkoutFee(UserDetailsImpl userDetails) {
 		if (userDetails == null) throw new NanacocoaException(AUTHENTICATION_REQUIRED);
-		return new OrderResponse.CheckoutFee(checkoutShipping.getFlatFeeWon(), checkoutIntake.isAcceptingNewOrders());
+		return new OrderResponse.CheckoutFee(checkoutShipping.getFlatFeeWon(), checkoutIntake.isAcceptingNewOrders(),
+				checkoutShipping.getFreeShippingThresholdWon());
 	}
 
 	public OrderResponse.IntakeStatus intakeStatus() {
@@ -168,11 +170,6 @@ public class OrderService {
 			throw new NanacocoaException(ORDER_INTAKE_PAUSED);
 		}
 
-		long shippingFee = checkoutShipping.getFlatFeeWon();
-		if (Objects.requireNonNullElse(request.getExpectedShippingFee(), 0L) != shippingFee) {
-			throw new NanacocoaException(ORDER_SHIPPING_FEE_CHANGED);
-		}
-
 		List<Long> productIds = request.getItems().stream().map(OrderItemRequest::getProductId).toList();
 		Map<Long, Products> productsById = new HashMap<>();
 		// 하나의 트랜잭션에서 상품 ID 순서로 잠가 다중 상품 교착과 초과 판매를 방지합니다.
@@ -180,6 +177,11 @@ public class OrderService {
 			.ifPresent(product -> productsById.put(id, product)));
 		if (productsById.size() != productIds.size()) {
 			throw new NanacocoaException(INVALID_ORDER_ITEMS);
+		}
+
+		long shippingFee = shippingFeeFor(request.getItems(), productsById);
+		if (Objects.requireNonNullElse(request.getExpectedShippingFee(), 0L) != shippingFee) {
+			throw new NanacocoaException(ORDER_SHIPPING_FEE_CHANGED);
 		}
 
         var cartSnapshots = cartCheckout.validate(member.getId(), request, productsById);
@@ -203,6 +205,23 @@ public class OrderService {
 		orderRepository.saveAndFlush(order);
         cartCheckout.attach(order, cartSnapshots);
         return new Submission(OrderResponse.from(order), true);
+	}
+
+	private long shippingFeeFor(List<OrderItemRequest> items, Map<Long, Products> products) {
+		long subtotal = 0;
+		try {
+			for (var item : items) {
+				long price = products.get(item.getProductId()).getPrice();
+				subtotal = Math.addExact(subtotal, Math.multiplyExact(price, item.getQuantity()));
+			}
+			long fee = checkoutShipping.shippingFeeFor(subtotal);
+			if (Math.addExact(subtotal, fee) > 9_007_199_254_740_991L) {
+				throw new NanacocoaException(ORDER_AMOUNT_OVERFLOW);
+			}
+			return fee;
+		} catch (ArithmeticException overflow) {
+			throw new NanacocoaException(ORDER_AMOUNT_OVERFLOW);
+		}
 	}
 
 	public record Submission(OrderResponse order, boolean created) {}

@@ -233,7 +233,7 @@
             </div>
             <div>
               <dt>배송비</dt>
-              <dd data-checkout-shipping-fee>확인 중</dd>
+              <dd data-checkout-shipping-fee aria-live="polite" aria-describedby="shipping-guide">확인 중</dd>
             </div>
             <div class="checkout-grand-total">
               <dt>총 결제 금액</dt>
@@ -241,6 +241,7 @@
             </div>
           </dl>
 
+          <p id="shipping-guide" class="shipping-guide" data-checkout-shipping-guide hidden></p>
           <fieldset class="checkout-consents">
             <legend class="visually-hidden">주문 및 결제 동의</legend>
             <label class="checkout-consent-all">

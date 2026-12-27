@@ -82,7 +82,10 @@
         <div data-cart-list></div>
       </section>
       <section class="checkout-card cart-summary" aria-label="선택 상품 합계">
-        <p>선택 상품 합계 <strong data-cart-total>0원</strong></p>
+        <div>
+          <p>선택 상품 합계 <strong data-cart-total aria-describedby="cart-shipping-guide">0원</strong></p>
+          <p id="cart-shipping-guide" class="shipping-guide" data-cart-shipping-guide hidden></p>
+        </div>
         <button type="button" class="purchase-button" data-cart-buy disabled>선택 상품 주문하기</button>
         <div class="order-intake-notice" data-order-intake-notice hidden>
           <p role="status" data-order-intake-status></p>
